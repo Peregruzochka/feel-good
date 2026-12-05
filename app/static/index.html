@@ -612,6 +612,15 @@ button:disabled{cursor:default;}
     for (const line of statusLines) line.textContent = text;
   }
 
+  // Status wording belongs to the backend over WS; local text is only a fallback for a dead socket.
+  function setStatusEverywhere(text) {
+    setStatus(text);
+    widgetStatus.textContent = text;
+  }
+  function setStatusFallback(text) {
+    if (!(statusSocket && statusSocket.readyState === WebSocket.OPEN)) setStatusEverywhere(text);
+  }
+
   // ---------- Settings events ----------
   for (const input of boundInputs) {
     input.addEventListener('input', () => {
@@ -691,7 +700,7 @@ button:disabled{cursor:default;}
     errorLine.textContent = '';
     retryButton.hidden = true;
     setSending(true);
-    setStatus('Отправляю настройки на устройство…');
+    setStatusFallback('Отправляю настройки на устройство…');
     const widgetButton = slots.widget.querySelector('[data-send]');
     try {
       const response = await fetch('/device/params', {
@@ -704,6 +713,7 @@ button:disabled{cursor:default;}
       setSending(false);
       // The status line is driven by WS messages; only the button label is local.
       labelOf(widgetButton).textContent = 'Отправлено';
+      setStatusFallback(SENT);
       widgetTimer = setTimeout(() => { if (!sending) labelOf(widgetButton).textContent = 'Отправить настройки'; }, 2500);
     } catch (error) {
       failed = true;
@@ -711,7 +721,7 @@ button:disabled{cursor:default;}
       errorLine.textContent = FAILED;
       retryButton.hidden = false;
       setStatus('');
-      widgetStatus.textContent = FAILED;
+      setStatusFallback(FAILED);
       labelOf(widgetButton).textContent = 'Не отправлено, повторить';
       if (mode === 'full') retryButton.focus();
     }
@@ -727,8 +737,7 @@ button:disabled{cursor:default;}
     socket.onmessage = (event) => {
       const message = JSON.parse(event.data);
       if (message.type !== 'status') return;
-      setStatus(message.message);
-      widgetStatus.textContent = message.message;
+      setStatusEverywhere(message.message);
     };
     socket.onerror = () => socket.close();
     // Re-dial after a pause; the greeting on the new socket restores the current status.

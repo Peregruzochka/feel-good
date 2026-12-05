@@ -96,6 +96,21 @@ def test_failing_device_pushes_error_over_ws():
         assert ws.receive_json()["state"] == "error"
 
 
+def test_reconnecting_client_gets_the_last_actual_status():
+    device = MockDevice(params=dict(FULL_PARAMS), apply_delay_s=0)
+    device.set_failed(True)
+    client = TestClient(create_app(device))
+
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()  # the greeting
+        client.post("/device/params", json=FULL_PARAMS)
+        ws.receive_json()  # sending
+        ws.receive_json()  # error
+    # The device is still unreachable; a fresh client must not be told "ready".
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["state"] == "error"
+
+
 def test_post_params_is_accepted_and_the_device_holds_the_new_state():
     client = TestClient(create_app())
     posted = dict(FULL_PARAMS, period=1.5, beam="FF7A00")

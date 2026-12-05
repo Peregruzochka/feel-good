@@ -1,5 +1,6 @@
 import asyncio
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
@@ -9,21 +10,24 @@ from app.backend.device import Device, DeviceUnavailable, MockDevice
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
+StatusState = Literal["sending", "ready", "error"]
+
 READY_ON_CONNECT = "Устройство готово"
 SENDING = "Отправляю настройки на устройство…"
 SENT = "Настройки отправлены на устройство"
 UNAVAILABLE = "Устройство не отвечает. Проверьте, что оно подключено, и отправьте настройки ещё раз."
 
 
-def _status(state: str, message: str) -> dict:
+def _status(state: StatusState, message: str) -> dict:
     return {"type": "status", "state": state, "message": message}
 
 
 class StatusBroadcaster:
-    """Fan device status out to every connected WebSocket client."""
+    """Fan device status out to every connected WebSocket client, remembering the last one."""
 
     def __init__(self):
         self._queues: set[asyncio.Queue] = set()
+        self._last: dict | None = None
 
     def subscribe(self) -> asyncio.Queue:
         queue: asyncio.Queue = asyncio.Queue()
@@ -34,9 +38,14 @@ class StatusBroadcaster:
         self._queues.discard(queue)
 
     def publish(self, message: dict) -> None:
+        self._last = message
         logger.info("WS status -> {} clients: {}", len(self._queues), message)
         for queue in self._queues:
             queue.put_nowait(message)
+
+    def snapshot(self, fallback: dict) -> dict:
+        """The status a fresh client should see now: the last published one, or the fallback."""
+        return self._last if self._last is not None else fallback
 
     @property
     def client_count(self) -> int:
@@ -74,8 +83,8 @@ def create_app(device: Device | None = None) -> FastAPI:
         queue = broadcaster.subscribe()
         logger.info("WS client connected ({} total)", broadcaster.client_count)
         try:
-            # A client must learn the current status even if nothing happens for a while.
-            await websocket.send_json(_status("ready", READY_ON_CONNECT))
+            # A client must learn the actual status even if nothing happens for a while.
+            await websocket.send_json(broadcaster.snapshot(_status("ready", READY_ON_CONNECT)))
             while True:
                 await websocket.send_json(await queue.get())
         except WebSocketDisconnect:
