@@ -5,25 +5,37 @@ import uvicorn
 
 from app.backend.server import create_app
 
+HOST = "127.0.0.1"
 _STARTUP_TIMEOUT_S = 10
+_SHUTDOWN_JOIN_TIMEOUT_S = 10
 
 
 class ServerHandle:
     """Running uvicorn server bound to a resolved local port."""
 
-    def __init__(self, port: int, server: uvicorn.Server, thread: threading.Thread):
+    def __init__(self, host: str, port: int, server: uvicorn.Server, thread: threading.Thread):
+        self.host = host
         self.port = port
         self._server = server
         self._thread = thread
 
+    @property
+    def base_url(self) -> str:
+        return f"http://{self.host}:{self.port}/"
+
     def stop(self) -> None:
         self._server.should_exit = True
-        self._thread.join(timeout=_STARTUP_TIMEOUT_S)
+        self._thread.join(timeout=_SHUTDOWN_JOIN_TIMEOUT_S)
+
+
+def _bound_port(server: uvicorn.Server) -> int:
+    # uvicorn has no public API for the port resolved from a port-0 bind.
+    return server.servers[0].sockets[0].getsockname()[1]
 
 
 def start_server(port: int = 0) -> ServerHandle:
     """Start serving the app on 127.0.0.1. Port 0 asks the OS for a free port."""
-    config = uvicorn.Config(create_app(), host="127.0.0.1", port=port, log_level="warning")
+    config = uvicorn.Config(create_app(), host=HOST, port=port, log_level="warning")
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -35,5 +47,4 @@ def start_server(port: int = 0) -> ServerHandle:
             raise RuntimeError("backend failed to start within timeout")
         time.sleep(0.05)
 
-    bound_port = server.servers[0].sockets[0].getsockname()[1]
-    return ServerHandle(bound_port, server, thread)
+    return ServerHandle(HOST, _bound_port(server), server, thread)

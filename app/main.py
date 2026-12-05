@@ -26,7 +26,7 @@ def main() -> None:
     window.setMinimumSize(900, 620)
 
     view = QWebEngineView()
-    view.load(QUrl(f"http://127.0.0.1:{server.port}/"))
+    view.load(QUrl(server.base_url))
     window.setCentralWidget(view)
     qt_app.aboutToQuit.connect(server.stop)
 

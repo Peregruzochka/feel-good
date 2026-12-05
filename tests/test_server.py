@@ -15,9 +15,9 @@ def test_root_serves_frontend_page():
 
 
 def test_server_serves_page_on_a_random_free_port():
-    server = start_server(port=0)
+    server = start_server()
     try:
-        response = httpx.get(f"http://127.0.0.1:{server.port}/")
+        response = httpx.get(server.base_url)
     finally:
         server.stop()
 
