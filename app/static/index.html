@@ -812,9 +812,8 @@ button:disabled{cursor:default;}
   reducedMotion.addEventListener('change', () => { stopLoop(); drawStrips(); startLoop(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopLoop(); else startLoop(); });
 
-  // ---------- Windows: full, widget, closed; maximised or not ----------
+  // ---------- Windows: full, widget, closed ----------
   let mode = 'full';
-  let maximized = false;
 
   // Each window keeps its design size in px and is scaled down only when the desk is too small for it.
   function layout() {
@@ -825,7 +824,7 @@ button:disabled{cursor:default;}
     const widgetScale = Math.min(1, availW / WIDGET[0], availH / WIDGET[1]);
     slots.full.style.setProperty('--scale', fullScale);
     slots.widget.style.setProperty('--scale', widgetScale);
-    const [w, h] = maximized ? [availW / fullScale, availH / fullScale] : FULL;
+    const [w, h] = FULL;
     fullWindow.style.width = `${w}px`;
     fullWindow.style.height = `${h}px`;
     Object.assign(slots.full.style, { width: `${w * fullScale}px`, height: `${h * fullScale}px` });
@@ -844,14 +843,11 @@ button:disabled{cursor:default;}
 
   // Window controls drive the real desktop window over the QWebChannel bridge;
   // the prototype's slot-switching (widget/closed screens) stays unreachable.
-  const SHELL_ACTIONS = ['minimize', 'close'];
-  for (const button of all('[data-action]')) {
-    if (!SHELL_ACTIONS.includes(button.dataset.action)) continue;
-    button.addEventListener('click', () => {
-      const action = button.dataset.action;
-      if (action === 'minimize') { if (window.bridge) window.bridge.minimize(); }
-      else if (action === 'close') { if (window.bridge) window.bridge.close(); }
-    });
+  function shell(action) {
+    if (window.bridge) window.bridge[action]();
+  }
+  for (const button of all('[data-action="minimize"], [data-action="close"]')) {
+    button.addEventListener('click', () => shell(button.dataset.action));
   }
 
   // ---------- Start ----------
@@ -867,9 +863,13 @@ button:disabled{cursor:default;}
 <script src="/qwebchannel.js"></script>
 <script>
   // Desktop shell integration: QWebChannel bridge, titlebar drag, browser look suppression.
-  new QWebChannel(qt.webChannelTransport, channel => {
-    window.bridge = channel.objects.bridge;
-  });
+  // Guard the channel init: if the page ever runs outside QtWebEngine, drag and
+  // context-menu wiring below must still register.
+  if (window.qt && window.qt.webChannelTransport) {
+    new QWebChannel(qt.webChannelTransport, channel => {
+      window.bridge = channel.objects.bridge;
+    });
+  }
 
   const titlebar = document.querySelector('#slot-full .titlebar');
   titlebar.addEventListener('mousedown', event => {
