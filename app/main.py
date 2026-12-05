@@ -5,6 +5,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from loguru import logger
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWebChannel import QWebChannel
@@ -15,6 +16,24 @@ from app.backend.logging_setup import setup_logging
 from app.backend.runner import start_server
 from app.bridge import WindowBridge
 from app.tray import TrayController, app_icon
+
+APP_USER_MODEL_ID = "feel-good.desktop"
+
+
+def _claim_taskbar_identity() -> None:
+    """Tell Windows this process is its own app, not another python.exe run.
+
+    Without an explicit AppUserModelID the taskbar groups the button under the
+    interpreter's identity and can show the python icon instead of the window's.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
+    except OSError:
+        logger.warning("could not set the AppUserModelID: the taskbar may show a default icon")
 
 
 class MainWindow(QMainWindow):
@@ -45,6 +64,7 @@ def main() -> None:
     so Qt and Chromium never see a foreign option.
     """
     # QtWebEngine requires shared OpenGL contexts before the QApplication exists.
+    _claim_taskbar_identity()
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     qt_app = QApplication([arg for arg in sys.argv if arg != "--console"])
     qt_app.setApplicationName("Feel Good")
@@ -55,9 +75,10 @@ def main() -> None:
 
     window = MainWindow()
     window.setWindowTitle("Feel Good")
-    window.setWindowIcon(icon)
+    # Flags and attributes first: the icon is applied to the window in its final state.
     window.setWindowFlags(Qt.WindowType.FramelessWindowHint)
     window.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+    window.setWindowIcon(icon)
     window.resize(1150, 780)
     window.setMinimumSize(900, 620)
 
