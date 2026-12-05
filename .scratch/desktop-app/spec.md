@@ -68,7 +68,7 @@ Desktop-приложение на PySide6 + QtWebEngine: нативное framel
 **Сборка и структура**
 
 - Папка `app/` в корне репозитория: точка входа, `static/` (фронтенд), `backend/`, `assets/`. Прототипы в `prototypes/` не трогаются.
-- Dev-запуск: `python app/main.py` из venv.
+- Dev-запуск: `python app/main.py` из venv — GUI вместе с backend'ом; все взаимодействия устройства логируются в консоль (loguru, без файлов); `--console` — тот же запуск с явным намерением наблюдать лог в консоли.
 - Упаковка: PyInstaller onefile; минимальный вес — исключить неиспользуемые Qt-модули и библиотеки (`--exclude`), без UPX.
 
 ## Testing Decisions

@@ -10,11 +10,18 @@ from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QMainWindow
 
+from app.backend.logging_setup import setup_logging
 from app.backend.runner import start_server
 from app.bridge import WindowBridge
 
 
 def main() -> None:
+    # --console is accepted but does not change the behaviour: the GUI always runs,
+    # and the console it was launched from shows the live backend log.
+    run_gui()
+
+
+def run_gui() -> None:
     # QtWebEngine requires shared OpenGL contexts before the QApplication exists.
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     qt_app = QApplication(sys.argv)
@@ -49,4 +56,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    setup_logging()
     main()

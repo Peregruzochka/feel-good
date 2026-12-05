@@ -664,12 +664,10 @@ button:disabled{cursor:default;}
   bindPicker(ring, (x, y) => applyHsb(((Math.atan2(y - 0.5, x - 0.5) * 180) / Math.PI + 360) % 360, Number(colourInputs.sat.value) / 100, Number(colourInputs.bri.value) / 100));
   bindPicker(disc, (x, y) => applyHsb(hue, clamp01(x), 1 - clamp01(y)));
 
-  // ---------- Sending (simulated: nothing leaves this page) ----------
-  const IDLE = 'Текущие параметры будут отправлены на устройство';
+  // ---------- Sending (POST /device/params on the backend) ----------
   const SENT = 'Настройки отправлены на устройство';
   const FAILED = 'Устройство не ответило. Проверьте, что оно подключено, и отправьте настройки ещё раз.';
   let sending = false;
-  let sendTimer = 0;
   let widgetTimer = 0;
 
   const labelOf = (button) => button.querySelector('[data-send-label]');
@@ -686,37 +684,38 @@ button:disabled{cursor:default;}
     }
   }
 
-  function send() {
+  async function send() {
     if (sending) return;
-    clearTimeout(sendTimer);
     clearTimeout(widgetTimer);
     failed = false;
     errorLine.textContent = '';
     retryButton.hidden = true;
     setSending(true);
     setStatus('Отправляю настройки на устройство…');
-    // Failure simulation moves to the backend mock (see the ws-status ticket).
-    const fails = false;
-    // A device that answers does so at once; one that does not makes the controller wait for a time-out.
-    sendTimer = setTimeout(() => {
+    const widgetButton = slots.widget.querySelector('[data-send]');
+    try {
+      const response = await fetch('/device/params', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(state),
+      });
+      if (!response.ok) throw new Error(`backend answered ${response.status}`);
+      sent = true;
       setSending(false);
-      const widgetButton = slots.widget.querySelector('[data-send]');
-      if (fails) {
-        failed = true;
-        errorLine.textContent = FAILED;
-        retryButton.hidden = false;
-        setStatus('');
-        widgetStatus.textContent = FAILED;
-        labelOf(widgetButton).textContent = 'Не отправлено, повторить';
-        if (mode === 'full') retryButton.focus();
-      } else {
-        sent = true;
-        setStatus(SENT);
-        widgetStatus.textContent = SENT;
-        labelOf(widgetButton).textContent = 'Отправлено';
-        widgetTimer = setTimeout(() => { if (!sending) labelOf(widgetButton).textContent = 'Отправить настройки'; }, 2500);
-      }
-    }, fails ? 1500 : 600);
+      setStatus(SENT);
+      widgetStatus.textContent = SENT;
+      labelOf(widgetButton).textContent = 'Отправлено';
+      widgetTimer = setTimeout(() => { if (!sending) labelOf(widgetButton).textContent = 'Отправить настройки'; }, 2500);
+    } catch (error) {
+      failed = true;
+      setSending(false);
+      errorLine.textContent = FAILED;
+      retryButton.hidden = false;
+      setStatus('');
+      widgetStatus.textContent = FAILED;
+      labelOf(widgetButton).textContent = 'Не отправлено, повторить';
+      if (mode === 'full') retryButton.focus();
+    }
   }
 
   form.addEventListener('submit', (event) => { event.preventDefault(); send(); });
@@ -855,6 +854,14 @@ button:disabled{cursor:default;}
   layout();
   show('full', false);
   window.addEventListener('resize', layout);
+  // The panel must reflect the device's real parameters, not the page's hardcoded ones.
+  fetch('/device/state')
+    .then((response) => (response.ok ? response.json() : null))
+    .then((remote) => {
+      if (!remote) return;
+      Object.assign(state, remote);
+      renderAll();
+    });
   // The desk's size is all layout depends on. Follow it however it changes: window, zoom, or the harness wrapping.
   new ResizeObserver(layout).observe(slots.full.parentElement);
 })();
