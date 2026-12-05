@@ -856,12 +856,12 @@ button:disabled{cursor:default;}
   window.addEventListener('resize', layout);
   // The panel must reflect the device's real parameters, not the page's hardcoded ones.
   fetch('/device/state')
-    .then((response) => (response.ok ? response.json() : null))
+    .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`backend answered ${response.status}`))))
     .then((remote) => {
-      if (!remote) return;
       Object.assign(state, remote);
       renderAll();
-    });
+    })
+    .catch((error) => console.warn('device state unavailable, panel shows page defaults:', error));
   // The desk's size is all layout depends on. Follow it however it changes: window, zoom, or the harness wrapping.
   new ResizeObserver(layout).observe(slots.full.parentElement);
 })();

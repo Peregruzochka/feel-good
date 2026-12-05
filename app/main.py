@@ -16,15 +16,14 @@ from app.bridge import WindowBridge
 
 
 def main() -> None:
-    # --console is accepted but does not change the behaviour: the GUI always runs,
-    # and the console it was launched from shows the live backend log.
-    run_gui()
+    """Open the window; the console the process was launched from shows the backend log.
 
-
-def run_gui() -> None:
+    `--console` is a documented alias of the same behaviour; it is dropped from argv
+    so Qt and Chromium never see a foreign option.
+    """
     # QtWebEngine requires shared OpenGL contexts before the QApplication exists.
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
-    qt_app = QApplication(sys.argv)
+    qt_app = QApplication([arg for arg in sys.argv if arg != "--console"])
     qt_app.setApplicationName("Feel Good")
 
     server = start_server()

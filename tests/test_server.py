@@ -1,6 +1,7 @@
 import httpx
 from fastapi.testclient import TestClient
 
+from app.backend.device import MockDevice
 from app.backend.runner import start_server
 from app.backend.server import create_app
 
@@ -48,11 +49,18 @@ def test_device_state_returns_the_mock_device_defaults():
     response = client.get("/device/state")
 
     assert response.status_code == 200
-    state = response.json()
-    assert set(state) == set(FULL_PARAMS)
-    # The prototype's starting values are the agreed defaults.
-    assert state["period"] == 2.4
-    assert state["tail"] == 72
+    # The prototype's starting values are the agreed defaults, restated here as an
+    # independent source of truth rather than imported from the code.
+    assert response.json() == FULL_PARAMS
+
+
+def test_create_app_runs_the_injected_device():
+    device = MockDevice(params={"period": 3.2, "tail": 144, "vibration": [10, 90], "volume": [10, 90], "audio": "sea", "beam": "101010"})
+    client = TestClient(create_app(device))
+
+    assert client.get("/device/state").json()["period"] == 3.2
+    client.post("/device/params", json=dict(FULL_PARAMS, period=5.0))
+    assert device.state()["period"] == 5.0
 
 
 def test_post_params_is_accepted_and_the_device_holds_the_new_state():
