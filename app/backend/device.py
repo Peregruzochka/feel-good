@@ -25,7 +25,7 @@ DEFAULTS = {
     "vibration": [20, 80],
     "volume": [20, 80],
     "audio": "sea",
-    "beam": "2F80ED",
+    "beam": "F08030",
 }
 
 

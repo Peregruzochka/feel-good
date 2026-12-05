@@ -27,7 +27,7 @@
   --on-ink-secondary:#9DB2B1;
   --stage-dot:#17282B;
   --stage-led-off:#122326;
-  --beam:#2F80ED;
+  --beam:#F08030;
 
   --font-ui:"Golos Text","Segoe UI",system-ui,sans-serif;
   --font-value:"JetBrains Mono",Consolas,"Lucida Console",monospace;
@@ -339,9 +339,9 @@ button:disabled{cursor:default;}
           <section class="tile stage tile--colour" aria-labelledby="colour-title" data-od-id="colour">
             <h2 class="label" id="colour-title">Цвет луча</h2>
             <div class="colour">
-              <input class="visually-hidden" type="range" id="hue-input" data-colour="hue" min="0" max="360" step="1" value="214" aria-label="Цвет луча, тон">
+              <input class="visually-hidden" type="range" id="hue-input" data-colour="hue" min="0" max="360" step="1" value="25" aria-label="Цвет луча, тон">
               <input class="visually-hidden" type="range" id="sat-input" data-colour="sat" min="0" max="100" step="1" value="80" aria-label="Цвет луча, насыщенность">
-              <input class="visually-hidden" type="range" id="bri-input" data-colour="bri" min="0" max="100" step="1" value="93" aria-label="Цвет луча, яркость">
+              <input class="visually-hidden" type="range" id="bri-input" data-colour="bri" min="0" max="100" step="1" value="94" aria-label="Цвет луча, яркость">
               <div class="colour__picker" aria-hidden="true">
                 <div class="colour__ring" data-pick="hue"><span class="thumb thumb--hue"></span></div>
                 <div class="colour__disc" data-pick="sb"><span class="thumb thumb--sb"></span></div>
@@ -349,7 +349,7 @@ button:disabled{cursor:default;}
               <div class="colour__info">
                 <div class="swatch" aria-hidden="true"></div>
                 <p class="caption caption--hex">HEX</p>
-                <p class="readout"><output class="value" for="hue-input sat-input bri-input" data-out="hex">2F80ED</output></p>
+                <p class="readout"><output class="value" for="hue-input sat-input bri-input" data-out="hex">F08030</output></p>
                 <p class="caption caption--rgb">RGB <output for="hue-input sat-input bri-input" data-out="rgb">47 128 237</output></p>
                 <fieldset class="presets">
                   <legend class="visually-hidden">Пресеты цвета</legend>
@@ -461,9 +461,9 @@ button:disabled{cursor:default;}
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   // What the device would receive. The values are the ones the design shows.
-  const state = { period: 2.4, tail: 72, vibration: [20, 80], volume: [20, 80], audio: 'sea', beam: '2F80ED' };
+  const state = { period: 2.4, tail: 72, vibration: [20, 80], volume: [20, 80], audio: 'sea', beam: 'F08030' };
   // The hue is kept while the colour is grey or black, so brightness can come back without losing the tone.
-  let hue = 214;
+  let hue = 25;
 
   const LIMITS = { period: { min: 0.1, max: 20, step: 0.1 }, tail: { min: 1, max: 144, step: 1 } };
 
