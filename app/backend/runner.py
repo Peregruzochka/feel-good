@@ -1,3 +1,4 @@
+import copy
 import threading
 import time
 
@@ -8,6 +9,18 @@ from app.backend.server import create_app
 HOST = "127.0.0.1"
 _STARTUP_TIMEOUT_S = 10
 _SHUTDOWN_JOIN_TIMEOUT_S = 10
+
+
+def _uvicorn_logging() -> dict:
+    """Uvicorn's default formatters auto-detect colors via stderr.isatty().
+
+    A windowed exe has no stderr (it is None), so the detection crashes the
+    startup; the colors are pinned off instead of detected.
+    """
+    config = copy.deepcopy(uvicorn.config.LOGGING_CONFIG)
+    for formatter in config["formatters"].values():
+        formatter["use_colors"] = False
+    return config
 
 
 class ServerHandle:
@@ -35,7 +48,7 @@ def _bound_port(server: uvicorn.Server) -> int:
 
 def start_server(port: int = 0) -> ServerHandle:
     """Start serving the app on 127.0.0.1. Port 0 asks the OS for a free port."""
-    config = uvicorn.Config(create_app(), host=HOST, port=port, log_level="warning")
+    config = uvicorn.Config(create_app(), host=HOST, port=port, log_level="warning", log_config=_uvicorn_logging())
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()

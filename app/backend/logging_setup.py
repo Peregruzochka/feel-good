@@ -38,7 +38,10 @@ def setup_logging() -> None:
     _CONFIGURED = True
 
     logger.remove()
-    logger.add(sys.stderr, level="DEBUG", colorize=True, backtrace=False, diagnose=False)
+    # A windowed exe (double-clicked, no console) has no stderr; a console run —
+    # dev or --console — does. With no stderr the logger stays sink-less and quiet.
+    if sys.stderr is not None:
+        logger.add(sys.stderr, level="DEBUG", colorize=True, backtrace=False, diagnose=False)
 
     logging.basicConfig(handlers=[_InterceptHandler()], level=logging.INFO, force=True)
     for name in ("uvicorn", "uvicorn.access", "uvicorn.error"):
