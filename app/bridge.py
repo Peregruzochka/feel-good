@@ -1,5 +1,5 @@
 from PySide6.QtCore import QObject, Slot
-from PySide6.QtWidgets import QApplication, QMainWindow
+from PySide6.QtWidgets import QMainWindow
 
 
 class WindowBridge(QObject):
@@ -15,8 +15,8 @@ class WindowBridge(QObject):
 
     @Slot()
     def close(self) -> None:
-        # Hiding to tray arrives in the tray ticket; until then closing exits the app.
-        QApplication.quit()
+        # The window's closeEvent decides: hide to the tray, or exit where no tray exists.
+        self._window.close()
 
     @Slot()
     def drag(self) -> None:
