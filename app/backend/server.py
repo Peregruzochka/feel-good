@@ -1,5 +1,4 @@
 import asyncio
-from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
@@ -7,8 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
 from app.backend.device import Device, DeviceUnavailable, MockDevice
-
-STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+from app.resources import static_dir
 
 StatusState = Literal["sending", "ready", "error"]
 
@@ -126,5 +124,5 @@ def create_app(device: Device | None = None) -> FastAPI:
             broadcaster.unsubscribe(queue)
             logger.info("WS client disconnected ({} total)", broadcaster.client_count)
 
-    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+    app.mount("/", StaticFiles(directory=static_dir(), html=True), name="static")
     return app

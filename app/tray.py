@@ -6,21 +6,19 @@ The tray keeps the app alive after the window closes; its menu is the only way
 back in («Показать») and the only way out («Выход»).
 """
 
-from pathlib import Path
-
 from loguru import logger
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMainWindow, QMenu, QSystemTrayIcon
 
-ASSETS_DIR = Path(__file__).resolve().parent / "assets"
-ICON_PATH = ASSETS_DIR / "icon.png"
+from app.resources import icon_path
 
 
 def app_icon() -> QIcon:
     """The stub icon from the single PNG; replacing the file rebrands the app."""
-    if not ICON_PATH.exists():
-        logger.warning("icon file {} is missing: window and tray get a blank icon", ICON_PATH)
-    return QIcon(str(ICON_PATH))
+    path = icon_path()
+    if not path.exists():
+        logger.warning("icon file {} is missing: window and tray get a blank icon", path)
+    return QIcon(str(path))
 
 
 class TrayController:
