@@ -147,15 +147,25 @@ def test_post_params_is_accepted_and_the_device_holds_the_new_state():
     assert client.get("/device/state").json() == posted
 
 
+def marks_after_period_post(ws, client, period, count=5):
+    """Collect `count` marks after a period POST, stepping over the sending/ready statuses."""
+    client.post("/device/params", json=dict(FULL_PARAMS, period=period))
+    receive_status(ws)  # sending
+    receive_status(ws)  # ready
+    return receive_marks(ws, count)
+
+
+# An interval across a tempo switch is the bridge between the old and the new half
+# period, not evidence of either rate; only the steady intervals after it are.
+STEADY_INTERVALS = slice(1, None)
+
+
 def test_marks_arrive_at_every_extreme_every_half_period():
     client = TestClient(create_app(device=MockDevice(apply_delay_s=0)))
 
     with client.websocket_connect("/ws") as ws:
         ws.receive_json()  # the greeting
-        client.post("/device/params", json=dict(FULL_PARAMS, period=0.2))
-        receive_status(ws)  # sending
-        receive_status(ws)  # ready
-        marks = receive_marks(ws, 5)
+        marks = marks_after_period_post(ws, client, 0.2)
 
     # `ts` is the server's epoch milliseconds.
     now_ms = time.time() * 1000
@@ -163,9 +173,19 @@ def test_marks_arrive_at_every_extreme_every_half_period():
     # The head only stands still at an extreme, so the edges alternate.
     assert all(later["edge"] != earlier["edge"] for earlier, later in zip(marks, marks[1:]))
     # A full sweep takes one period, so neighbouring extremes are half a period apart.
-    # The very first interval spans the tempo switch, so it is dropped: a switch
-    # interval legitimately lands anywhere between the old and the new half period.
-    for interval in intervals_ms(marks)[1:]:
+    for interval in intervals_ms(marks)[STEADY_INTERVALS]:
+        assert interval == pytest.approx(100, abs=10)
+
+
+def test_marks_follow_a_period_posted_before_any_client_connected():
+    client = TestClient(create_app(device=MockDevice(apply_delay_s=0)))
+    client.post("/device/params", json=dict(FULL_PARAMS, period=0.2))
+
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()  # the greeting
+        marks = receive_marks(ws, 4)
+
+    for interval in intervals_ms(marks):
         assert interval == pytest.approx(100, abs=10)
 
 
@@ -174,19 +194,10 @@ def test_changing_the_period_changes_the_mark_rate():
 
     with client.websocket_connect("/ws") as ws:
         ws.receive_json()  # the greeting
-        client.post("/device/params", json=dict(FULL_PARAMS, period=0.2))
-        for _ in range(2):
-            receive_status(ws)
-        fast = receive_marks(ws, 5)
+        fast = marks_after_period_post(ws, client, 0.2)
+        slow = marks_after_period_post(ws, client, 0.6)
 
-        client.post("/device/params", json=dict(FULL_PARAMS, period=0.6))
-        for _ in range(2):
-            receive_status(ws)
-        slow = receive_marks(ws, 5)
-
-    # The interval across the switch is the bridge between the tempos, not evidence
-    # of either rate; the steady intervals after it are.
-    for interval in intervals_ms(fast)[1:]:
+    for interval in intervals_ms(fast)[STEADY_INTERVALS]:
         assert interval == pytest.approx(100, abs=15)
-    for interval in intervals_ms(slow)[1:]:
+    for interval in intervals_ms(slow)[STEADY_INTERVALS]:
         assert interval == pytest.approx(300, abs=15)

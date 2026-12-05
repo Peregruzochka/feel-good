@@ -37,6 +37,16 @@ class Device(Protocol):
     def drain_marks(self) -> list[dict]: ...
 
 
+def _half_ms(period_s: float) -> float:
+    """One sweep from the left extreme to the right one, in milliseconds."""
+    return period_s * 500
+
+
+def _mark(edge: str, ts_ms: float) -> dict:
+    """The wire shape of an extreme-position mark, as the WebSocket carries it."""
+    return {"type": "mark", "edge": edge, "ts": round(ts_ms)}
+
+
 class MockDevice:
     """Simulated device: holds its parameters in memory and answers after a short delay.
 
@@ -55,7 +65,7 @@ class MockDevice:
         self._tick_s = tick_s
         self._lock = threading.Lock()
         # The anchor is the extreme the head last stood at: its edge and epoch time (ms).
-        self._half_ms = self._params["period"] * 500
+        self._half_ms = _half_ms(self._params["period"])
         self._anchor_ts_ms = 0.0
         self._anchor_edge = "left"
         self._swinging: threading.Thread | None = None
@@ -93,10 +103,10 @@ class MockDevice:
         # while nobody was watching the marks yet.
         with self._lock:
             now = time.time() * 1000
-            self._half_ms = self._params["period"] * 500
+            self._half_ms = _half_ms(self._params["period"])
             self._anchor_ts_ms = now
             self._anchor_edge = "left"
-        self._marks.put({"type": "mark", "edge": "left", "ts": round(now)})
+        self._marks.put(_mark("left", now))
         self._swinging = threading.Thread(target=self._swing, name="mock-device-swing", daemon=True)
         self._swinging.start()
 
@@ -114,7 +124,7 @@ class MockDevice:
                 while self._anchor_ts_ms + self._half_ms <= now:
                     self._anchor_edge = "right" if self._anchor_edge == "left" else "left"
                     self._anchor_ts_ms += self._half_ms
-                    due.append({"type": "mark", "edge": self._anchor_edge, "ts": round(self._anchor_ts_ms)})
+                    due.append(_mark(self._anchor_edge, self._anchor_ts_ms))
             for mark in due:
                 self._marks.put(mark)
 
@@ -124,7 +134,7 @@ class MockDevice:
         The head's fraction of a half-sweep is what carries over, so the picture on
         screen never jumps when the device takes up a new tempo.
         """
-        new_half_ms = period * 500
+        new_half_ms = _half_ms(period)
         now = time.time() * 1000
         phase = (now - self._anchor_ts_ms) / self._half_ms  # half-cycles past the anchor
         self._anchor_ts_ms = now - phase * new_half_ms

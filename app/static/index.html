@@ -473,6 +473,11 @@ button:disabled{cursor:default;}
   const clamp01 = (value) => clamp(value, 0, 1);
   const round1 = (value) => Math.round(value * 10) / 10;
   const seconds = (value) => String(round1(value)).replace('.', ',');
+  const median = (values) => {
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = sorted.length >> 1;
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  };
   // Token values are complete colours ("#122326"), read from :root.
   const token = (name) => getComputedStyle(root).getPropertyValue(name).trim();
   function plural(n, one, few, many) {
@@ -533,7 +538,6 @@ button:disabled{cursor:default;}
     for (const button of stepButtons) {
       if (button.dataset.step === key) button.disabled = Number(button.dataset.dir) < 0 ? value <= min : value >= max;
     }
-    if (key === 'period') resyncPeriod();
   }
 
   function renderRange(key) {
@@ -747,6 +751,8 @@ button:disabled{cursor:default;}
       if (statusSocket === socket) {
         // Marks of a broken socket say nothing about the device's next extremes.
         sync.marks = [];
+        sync.diffs = [];
+        sync.half = 0;
         sync.anchor = null;
         setTimeout(connectStatus, 2000);
       }
@@ -755,37 +761,32 @@ button:disabled{cursor:default;}
   }
   connectStatus();
 
-  // ---------- Device clock (the head's phase, borrowed from the marks) ----------
+  // ---------- Device clock (the head's phase and tempo, borrowed from the marks) ----------
   // A mark carries the server's epoch time of one extreme; next to the local receive
   // time it gives the clock shift, and the newest mark re-anchors the phase: at
-  // `sync.anchor.at` the head stands at the `sync.anchor.edge` extreme. Until marks
-  // flow (and while the socket is down) the strip free-runs from local time.
-  const sync = { marks: [], offset: 0, anchor: null, knownPeriod: state.period };
+  // `sync.anchor.at` the head stands at the `sync.anchor.edge` extreme. Neighbouring
+  // mark pairs give the device's half period, so the picture runs at the device's
+  // real tempo even when the panel's value is stale or a send has failed. Until
+  // marks flow (and while the socket is down) the strip free-runs on the panel value.
+  const sync = { marks: [], diffs: [], offset: 0, half: 0, anchor: null };
 
   function syncMark(message) {
     const at = performance.now();
+    const prev = sync.marks[sync.marks.length - 1];
+    if (prev) sync.diffs.push(message.ts - prev.ts);
+    if (sync.diffs.length > 8) sync.diffs.shift();
     sync.marks.push({ ts: message.ts, at });
     if (sync.marks.length > 8) sync.marks.shift();
-    // Delivery jitter averages out over the window of the recent marks.
+    // Delivery jitter averages out over the window of the recent marks; the median
+    // keeps one bridge interval of a tempo switch from skewing the measured half.
     sync.offset = sync.marks.reduce((sum, m) => sum + (m.ts - m.at), 0) / sync.marks.length;
+    sync.half = median(sync.diffs);
     sync.anchor = { at: message.ts - sync.offset, edge: message.edge };
   }
 
   function syncFresh(now) {
     // A stale anchor (device quiet, socket down) must not keep driving the picture.
-    return sync.anchor !== null && now - sync.anchor.at < Math.max(3000, state.period * 2000);
-  }
-
-  // The head keeps its place on the strip when the period changes: the timeline
-  // stretches around the current position, and the picture never jumps.
-  function resyncPeriod() {
-    if (sync.knownPeriod === state.period) return;
-    if (sync.anchor !== null) {
-      const now = performance.now();
-      const phase = (now - sync.anchor.at) / ((sync.knownPeriod * 1000) / 2);
-      sync.anchor.at = now - phase * ((state.period * 1000) / 2);
-    }
-    sync.knownPeriod = state.period;
+    return sync.anchor !== null && now - sync.anchor.at < Math.max(3000, sync.half * 4);
   }
 
   // ---------- LED strip ----------
@@ -812,17 +813,19 @@ button:disabled{cursor:default;}
   }
 
   // Where the head stands at the local moment `now`: a triangle wave between the
-  // extremes. The device owns the tempo and the phase (see the device clock).
+  // extremes. The device owns the tempo and the phase (see the device clock); the
+  // panel's period only steers the free-run before the marks take over.
   function headPosition(now) {
     const last = LED_COUNT - 1;
     if (reducedMotion.matches) return [92, 1];
+    const half = sync.half || state.period * 500;
     if (syncFresh(now)) {
-      const halfCycles = (now - sync.anchor.at) / ((state.period * 1000) / 2);
+      const halfCycles = (now - sync.anchor.at) / half;
       // Half-cycle 0 is the anchor extreme; the left one sweeps to the right.
       const phase = (((halfCycles % 2) + 2) % 2 + (sync.anchor.edge === 'left' ? 0 : 1)) % 2;
       return [phase < 1 ? phase * last : (2 - phase) * last, phase < 1 ? 1 : -1];
     }
-    const cycle = (now / (state.period * 1000)) % 1;
+    const cycle = (now / (half * 2)) % 1;
     return [cycle < 0.5 ? cycle * 2 * last : (2 - cycle * 2) * last, cycle < 0.5 ? 1 : -1];
   }
 
