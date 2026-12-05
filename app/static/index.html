@@ -702,8 +702,7 @@ button:disabled{cursor:default;}
       if (!response.ok) throw new Error(`backend answered ${response.status}`);
       sent = true;
       setSending(false);
-      setStatus(SENT);
-      widgetStatus.textContent = SENT;
+      // The status line is driven by WS messages; only the button label is local.
       labelOf(widgetButton).textContent = 'Отправлено';
       widgetTimer = setTimeout(() => { if (!sending) labelOf(widgetButton).textContent = 'Отправить настройки'; }, 2500);
     } catch (error) {
@@ -720,6 +719,23 @@ button:disabled{cursor:default;}
 
   form.addEventListener('submit', (event) => { event.preventDefault(); send(); });
   for (const button of sendButtons) button.addEventListener('click', () => { if (button.type !== 'submit') send(); });
+
+  // ---------- Device status (WebSocket; the backend pushes it at any moment) ----------
+  let statusSocket = null;
+  function connectStatus() {
+    const socket = new WebSocket(`ws://${location.host}/ws`);
+    socket.onmessage = (event) => {
+      const message = JSON.parse(event.data);
+      if (message.type !== 'status') return;
+      setStatus(message.message);
+      widgetStatus.textContent = message.message;
+    };
+    socket.onerror = () => socket.close();
+    // Re-dial after a pause; the greeting on the new socket restores the current status.
+    socket.onclose = () => { if (statusSocket === socket) setTimeout(connectStatus, 2000); };
+    statusSocket = socket;
+  }
+  connectStatus();
 
   // ---------- LED strip ----------
   const strips = all('canvas[data-strip]').map((canvas) => ({

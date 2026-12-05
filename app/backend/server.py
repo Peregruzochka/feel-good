@@ -1,30 +1,88 @@
+import asyncio
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
-from app.backend.device import Device, MockDevice
+from app.backend.device import Device, DeviceUnavailable, MockDevice
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+
+READY_ON_CONNECT = "Устройство готово"
+SENDING = "Отправляю настройки на устройство…"
+SENT = "Настройки отправлены на устройство"
+UNAVAILABLE = "Устройство не отвечает. Проверьте, что оно подключено, и отправьте настройки ещё раз."
+
+
+def _status(state: str, message: str) -> dict:
+    return {"type": "status", "state": state, "message": message}
+
+
+class StatusBroadcaster:
+    """Fan device status out to every connected WebSocket client."""
+
+    def __init__(self):
+        self._queues: set[asyncio.Queue] = set()
+
+    def subscribe(self) -> asyncio.Queue:
+        queue: asyncio.Queue = asyncio.Queue()
+        self._queues.add(queue)
+        return queue
+
+    def unsubscribe(self, queue: asyncio.Queue) -> None:
+        self._queues.discard(queue)
+
+    def publish(self, message: dict) -> None:
+        logger.info("WS status -> {} clients: {}", len(self._queues), message)
+        for queue in self._queues:
+            queue.put_nowait(message)
+
+    @property
+    def client_count(self) -> int:
+        return len(self._queues)
 
 
 def create_app(device: Device | None = None) -> FastAPI:
     device = device if device is not None else MockDevice()
+    broadcaster = StatusBroadcaster()
     app = FastAPI(title="Feel Good")
 
     @app.get("/device/state")
-    def read_state() -> dict:
+    async def read_state() -> dict:
         state = device.state()
         logger.info("GET /device/state -> {}", state)
         return state
 
     @app.post("/device/params")
-    def apply_params(params: dict) -> dict:
+    async def apply_params(params: dict) -> dict:
         logger.info("POST /device/params <- {}", params)
-        device.apply(params)
+        broadcaster.publish(_status("sending", SENDING))
+        try:
+            await asyncio.to_thread(device.apply, params)
+        except DeviceUnavailable:
+            logger.warning("POST /device/params failed: device unavailable")
+            broadcaster.publish(_status("error", UNAVAILABLE))
+            raise HTTPException(status_code=503, detail=UNAVAILABLE)
+        broadcaster.publish(_status("ready", SENT))
         logger.info("POST /device/params -> ok, device state now {}", device.state())
         return {"ok": True}
+
+    @app.websocket("/ws")
+    async def ws_status(websocket: WebSocket) -> None:
+        await websocket.accept()
+        queue = broadcaster.subscribe()
+        logger.info("WS client connected ({} total)", broadcaster.client_count)
+        try:
+            # A client must learn the current status even if nothing happens for a while.
+            await websocket.send_json(_status("ready", READY_ON_CONNECT))
+            while True:
+                await websocket.send_json(await queue.get())
+        except WebSocketDisconnect:
+            pass
+        finally:
+            broadcaster.unsubscribe(queue)
+            logger.info("WS client disconnected ({} total)", broadcaster.client_count)
 
     app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
     return app

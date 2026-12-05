@@ -63,6 +63,39 @@ def test_create_app_runs_the_injected_device():
     assert device.state()["period"] == 5.0
 
 
+def test_ws_greets_a_new_client_with_the_ready_status():
+    client = TestClient(create_app())
+
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json() == {"type": "status", "state": "ready", "message": "Устройство готово"}
+
+
+def test_post_params_pushes_sending_then_ready_over_ws():
+    client = TestClient(create_app(device=MockDevice(apply_delay_s=0)))
+
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()  # the greeting
+        response = client.post("/device/params", json=FULL_PARAMS)
+
+        assert response.status_code == 200
+        assert ws.receive_json() == {"type": "status", "state": "sending", "message": "Отправляю настройки на устройство…"}
+        assert ws.receive_json() == {"type": "status", "state": "ready", "message": "Настройки отправлены на устройство"}
+
+
+def test_failing_device_pushes_error_over_ws():
+    device = MockDevice(params=dict(FULL_PARAMS), apply_delay_s=0)
+    device.set_failed(True)
+    client = TestClient(create_app(device))
+
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()  # the greeting
+        response = client.post("/device/params", json=FULL_PARAMS)
+
+        assert response.status_code == 503
+        assert ws.receive_json()["state"] == "sending"
+        assert ws.receive_json()["state"] == "error"
+
+
 def test_post_params_is_accepted_and_the_device_holds_the_new_state():
     client = TestClient(create_app())
     posted = dict(FULL_PARAMS, period=1.5, beam="FF7A00")
