@@ -716,6 +716,17 @@ button:disabled{cursor:default;}
       if (!response.ok) throw new Error(`backend answered ${response.status}`);
       sent = true;
       setSending(false);
+      // The device has just taken the sent period, stretching its own timeline
+      // around the current position; the strip follows at once instead of waiting
+      // for the mark window to catch up with the new tempo.
+      if (sync.anchor !== null) {
+        const now = performance.now();
+        const oldHalf = sync.half || state.period * 500;
+        const phase = (now - sync.anchor.at) / oldHalf;
+        sync.anchor.at = now - phase * (state.period * 500);
+      }
+      sync.diffs = [];
+      sync.half = state.period * 500;
       // The status line is driven by WS messages; only the button label is local.
       labelOf(widgetButton).textContent = 'Отправлено';
       setStatusFallback(SENT);
