@@ -11,7 +11,8 @@ from pathlib import Path
 
 def data_root() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(getattr(sys, "_MEIPASS", "")) / "app"
+        # The onefile bootloader always provides _MEIPASS next to the unpacked data.
+        return Path(sys._MEIPASS) / "app"
     return Path(__file__).resolve().parent
 
 
