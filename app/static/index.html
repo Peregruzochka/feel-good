@@ -533,6 +533,7 @@ button:disabled{cursor:default;}
     for (const button of stepButtons) {
       if (button.dataset.step === key) button.disabled = Number(button.dataset.dir) < 0 ? value <= min : value >= max;
     }
+    if (key === 'period') resyncPeriod();
   }
 
   function renderRange(key) {
@@ -730,21 +731,62 @@ button:disabled{cursor:default;}
   form.addEventListener('submit', (event) => { event.preventDefault(); send(); });
   for (const button of sendButtons) button.addEventListener('click', () => { if (button.type !== 'submit') send(); });
 
-  // ---------- Device status (WebSocket; the backend pushes it at any moment) ----------
+  // ---------- Device status and marks (WebSocket; the backend pushes both at any moment) ----------
   let statusSocket = null;
   function connectStatus() {
     const socket = new WebSocket(`ws://${location.host}/ws`);
     socket.onmessage = (event) => {
       const message = JSON.parse(event.data);
+      if (message.type === 'mark') { syncMark(message); return; }
       if (message.type !== 'status') return;
       setStatusEverywhere(message.message);
     };
     socket.onerror = () => socket.close();
     // Re-dial after a pause; the greeting on the new socket restores the current status.
-    socket.onclose = () => { if (statusSocket === socket) setTimeout(connectStatus, 2000); };
+    socket.onclose = () => {
+      if (statusSocket === socket) {
+        // Marks of a broken socket say nothing about the device's next extremes.
+        sync.marks = [];
+        sync.anchor = null;
+        setTimeout(connectStatus, 2000);
+      }
+    };
     statusSocket = socket;
   }
   connectStatus();
+
+  // ---------- Device clock (the head's phase, borrowed from the marks) ----------
+  // A mark carries the server's epoch time of one extreme; next to the local receive
+  // time it gives the clock shift, and the newest mark re-anchors the phase: at
+  // `sync.anchor.at` the head stands at the `sync.anchor.edge` extreme. Until marks
+  // flow (and while the socket is down) the strip free-runs from local time.
+  const sync = { marks: [], offset: 0, anchor: null, knownPeriod: state.period };
+
+  function syncMark(message) {
+    const at = performance.now();
+    sync.marks.push({ ts: message.ts, at });
+    if (sync.marks.length > 8) sync.marks.shift();
+    // Delivery jitter averages out over the window of the recent marks.
+    sync.offset = sync.marks.reduce((sum, m) => sum + (m.ts - m.at), 0) / sync.marks.length;
+    sync.anchor = { at: message.ts - sync.offset, edge: message.edge };
+  }
+
+  function syncFresh(now) {
+    // A stale anchor (device quiet, socket down) must not keep driving the picture.
+    return sync.anchor !== null && now - sync.anchor.at < Math.max(3000, state.period * 2000);
+  }
+
+  // The head keeps its place on the strip when the period changes: the timeline
+  // stretches around the current position, and the picture never jumps.
+  function resyncPeriod() {
+    if (sync.knownPeriod === state.period) return;
+    if (sync.anchor !== null) {
+      const now = performance.now();
+      const phase = (now - sync.anchor.at) / ((sync.knownPeriod * 1000) / 2);
+      sync.anchor.at = now - phase * ((state.period * 1000) / 2);
+    }
+    sync.knownPeriod = state.period;
+  }
 
   // ---------- LED strip ----------
   const strips = all('canvas[data-strip]').map((canvas) => ({
@@ -769,6 +811,21 @@ button:disabled{cursor:default;}
     ctx.fill();
   }
 
+  // Where the head stands at the local moment `now`: a triangle wave between the
+  // extremes. The device owns the tempo and the phase (see the device clock).
+  function headPosition(now) {
+    const last = LED_COUNT - 1;
+    if (reducedMotion.matches) return [92, 1];
+    if (syncFresh(now)) {
+      const halfCycles = (now - sync.anchor.at) / ((state.period * 1000) / 2);
+      // Half-cycle 0 is the anchor extreme; the left one sweeps to the right.
+      const phase = (((halfCycles % 2) + 2) % 2 + (sync.anchor.edge === 'left' ? 0 : 1)) % 2;
+      return [phase < 1 ? phase * last : (2 - phase) * last, phase < 1 ? 1 : -1];
+    }
+    const cycle = (now / (state.period * 1000)) % 1;
+    return [cycle < 0.5 ? cycle * 2 * last : (2 - cycle * 2) * last, cycle < 0.5 ? 1 : -1];
+  }
+
   function drawStrip(strip, now) {
     if (!strip.width) sizeStrip(strip);
     const { ctx, width, height, compact } = strip;
@@ -779,15 +836,7 @@ button:disabled{cursor:default;}
     const span = (LED_COUNT - 1) * pitch + size;
     const x0 = (width - span) / 2;
     const y0 = (height - size) / 2;
-    // The head sweeps left and right at a constant speed: a triangle wave with the chosen period.
-    // With reduced motion it stands still, where the design shows it.
-    let position = 92;
-    let direction = 1;
-    if (!reducedMotion.matches) {
-      const cycle = (now / (state.period * 1000)) % 1;
-      position = (cycle < 0.5 ? cycle * 2 : 2 - cycle * 2) * (LED_COUNT - 1);
-      direction = cycle < 0.5 ? 1 : -1;
-    }
+    const [position, direction] = headPosition(now);
     const head = Math.round(position);
     const [r, g, b] = hexToRgb(state.beam);
     ctx.fillStyle = token('--stage-led-off');

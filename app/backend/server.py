@@ -17,17 +17,24 @@ SENDING = "Отправляю настройки на устройство…"
 SENT = "Настройки отправлены на устройство"
 UNAVAILABLE = "Устройство не отвечает. Проверьте, что оно подключено, и отправьте настройки ещё раз."
 
+# Marks come due every half period; polling well under that keeps the fan-out tight.
+MARK_POLL_S = 0.02
+
 
 def _status(state: StatusState, message: str) -> dict:
     return {"type": "status", "state": state, "message": message}
 
 
-class StatusBroadcaster:
-    """Fan device status out to every connected WebSocket client, remembering the last one."""
+class Broadcaster:
+    """Fan device messages out to every connected WebSocket client, remembering the last status.
+
+    Statuses go through `publish_status` and only they shape what a fresh client is
+    told on connect; marks fan out through `publish` and never become the snapshot.
+    """
 
     def __init__(self):
         self._queues: set[asyncio.Queue] = set()
-        self._last: dict | None = None
+        self._last_status: dict | None = None
 
     def subscribe(self) -> asyncio.Queue:
         queue: asyncio.Queue = asyncio.Queue()
@@ -38,14 +45,17 @@ class StatusBroadcaster:
         self._queues.discard(queue)
 
     def publish(self, message: dict) -> None:
-        self._last = message
-        logger.info("WS status -> {} clients: {}", len(self._queues), message)
+        logger.info("WS -> {} clients: {}", len(self._queues), message)
         for queue in self._queues:
             queue.put_nowait(message)
 
+    def publish_status(self, message: dict) -> None:
+        self._last_status = message
+        self.publish(message)
+
     def snapshot(self, fallback: dict) -> dict:
         """The status a fresh client should see now: the last published one, or the fallback."""
-        return self._last if self._last is not None else fallback
+        return self._last_status if self._last_status is not None else fallback
 
     @property
     def client_count(self) -> int:
@@ -54,7 +64,7 @@ class StatusBroadcaster:
 
 def create_app(device: Device | None = None) -> FastAPI:
     device = device if device is not None else MockDevice()
-    broadcaster = StatusBroadcaster()
+    broadcaster = Broadcaster()
     app = FastAPI(title="Feel Good")
 
     @app.get("/device/state")
@@ -66,21 +76,44 @@ def create_app(device: Device | None = None) -> FastAPI:
     @app.post("/device/params")
     async def apply_params(params: dict) -> dict:
         logger.info("POST /device/params <- {}", params)
-        broadcaster.publish(_status("sending", SENDING))
+        broadcaster.publish_status(_status("sending", SENDING))
         try:
             await asyncio.to_thread(device.apply, params)
         except DeviceUnavailable:
             logger.warning("POST /device/params failed: device unavailable")
-            broadcaster.publish(_status("error", UNAVAILABLE))
+            broadcaster.publish_status(_status("error", UNAVAILABLE))
             raise HTTPException(status_code=503, detail=UNAVAILABLE)
-        broadcaster.publish(_status("ready", SENT))
+        broadcaster.publish_status(_status("ready", SENT))
         logger.info("POST /device/params -> ok, device state now {}", device.state())
         return {"ok": True}
+
+    mark_pump: asyncio.Task | None = None
+
+    def ensure_mark_pump() -> None:
+        """Start draining the device's marks to clients once, on the first connection."""
+        nonlocal mark_pump
+        if mark_pump is not None:
+            return
+
+        async def pump() -> None:
+            # The loop lives as long as the event loop does; uvicorn's shutdown ends both.
+            while True:
+                await asyncio.sleep(MARK_POLL_S)
+                try:
+                    marks = device.drain_marks()
+                except Exception:
+                    logger.exception("mark pump stopped: the device raised")
+                    return
+                for mark in marks:
+                    broadcaster.publish(mark)
+
+        mark_pump = asyncio.create_task(pump())
 
     @app.websocket("/ws")
     async def ws_status(websocket: WebSocket) -> None:
         await websocket.accept()
         queue = broadcaster.subscribe()
+        ensure_mark_pump()
         logger.info("WS client connected ({} total)", broadcaster.client_count)
         try:
             # A client must learn the actual status even if nothing happens for a while.
