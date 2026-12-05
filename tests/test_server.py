@@ -23,3 +23,12 @@ def test_server_serves_page_on_a_random_free_port():
 
     assert response.status_code == 200
     assert "Feel Good" in response.text
+
+
+def test_qwebchannel_library_is_served_same_origin():
+    client = TestClient(create_app())
+    response = client.get("/qwebchannel.js")
+
+    assert response.status_code == 200
+    assert "javascript" in response.headers["content-type"]
+    assert "QWebChannel" in response.text

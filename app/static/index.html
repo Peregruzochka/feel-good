@@ -76,7 +76,7 @@
 *,*::before,*::after{box-sizing:border-box;}
 [hidden]{display:none !important;}
 html,body{height:100%;}
-body{margin:0;min-height:100vh;display:grid;grid-template-rows:1fr auto;background:var(--bg-desk);color:var(--ink);font:var(--weight-regular) var(--fs-label)/var(--lh-body) var(--font-ui);-webkit-font-smoothing:antialiased;}
+body{margin:0;min-height:100vh;display:grid;grid-template-rows:1fr;background:transparent;color:var(--ink);font:var(--weight-regular) var(--fs-label)/var(--lh-body) var(--font-ui);-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;}
 h1,h2,h3,p,output,fieldset,legend{margin:0;padding:0;font-weight:inherit;}
 button,input{font:inherit;color:inherit;}
 button{cursor:pointer;}
@@ -86,14 +86,16 @@ button:disabled{cursor:default;}
 .visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 
 /* ---------- Desk and windows ---------- */
-.desk{display:grid;place-items:center;padding:clamp(12px,2.5vw,24px);min-height:0;}
+/* In the desktop app the shell around the design window is transparent: the design window itself,
+   with its own rounded border, floats directly on the desktop through the translucent Qt window. */
+.desk{display:grid;place-items:center;padding:0;min-height:0;background:transparent;}
 /* The slot is the box the script sizes (window size x scale); the window is out of flow inside it, so an
    unscaled 1280 px window never widens the desk it is measured against. */
 .window-slot{position:relative;}
 .window-slot[hidden]{display:none;}
 .window-slot--enter{animation:window-in var(--dur-screen) var(--ease) both;}
 @keyframes window-in{from{opacity:0;}to{opacity:1;}}
-.window{position:absolute;left:0;top:0;transform:scale(var(--scale));transform-origin:0 0;width:var(--full-w);height:var(--full-h);overflow:hidden;border-radius:var(--radius-window);background:var(--bg-paper);}
+.window{position:absolute;left:0;top:0;transform:scale(var(--scale));transform-origin:0 0;width:var(--full-w);height:var(--full-h);overflow:hidden;border:var(--stroke) solid var(--ink);border-radius:var(--radius-window);background:var(--bg-paper);}
 .window[hidden]{display:none;}
 
 .titlebar{display:flex;align-items:center;gap:var(--s-3);height:var(--s-6);}
@@ -244,10 +246,6 @@ button:disabled{cursor:default;}
 .closed__title{font-size:var(--fs-unit);font-weight:var(--weight-semibold);letter-spacing:var(--track-label);line-height:24px;}
 .closed .key--text{margin-top:var(--s-4);height:40px;background:var(--ink);color:var(--on-ink);border-color:var(--ink);}
 
-/* ---------- Prototype harness (outside the app window) ---------- */
-.harness{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--s-1) var(--s-6);padding:var(--s-1) var(--s-5) var(--s-2);font-size:var(--fs-caption);letter-spacing:var(--track-caption);line-height:18px;color:var(--ink);}
-.harness label{display:inline-flex;align-items:center;gap:var(--s-1);cursor:pointer;}
-.harness input{flex:none;width:var(--s-5);height:var(--s-5);margin:0;accent-color:var(--ink);}
 
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none !important;transition:none !important;}
@@ -266,7 +264,6 @@ button:disabled{cursor:default;}
         <p class="titlebar__caption">EMDR-терапия</p>
         <div class="titlebar__buttons" role="group" aria-label="Окно">
           <button type="button" class="winbtn" data-action="minimize" aria-label="Свернуть до виджета"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 9.2h14"/></svg></button>
-          <button type="button" class="winbtn" data-action="maximize" aria-label="Развернуть во весь экран" aria-pressed="false"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4.8" y="4.8" width="10.4" height="10.4"/></svg></button>
           <button type="button" class="winbtn" data-action="close" aria-label="Закрыть контроллер"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4.5 4.5l11 11M15.5 4.5L4.5 15.5"/></svg></button>
         </div>
       </header>
@@ -454,11 +451,6 @@ button:disabled{cursor:default;}
 
 </main>
 
-<!-- Prototype harness: says what is simulated and lets the error state be reached -->
-<footer class="harness" data-od-id="harness">
-  <p>Прототип: отправка настроек на устройство симулируется.</p>
-  <label><input type="checkbox" id="simulate-failure"> Устройство не отвечает</label>
-</footer>
 <script>
 (function () {
   'use strict';
@@ -523,7 +515,6 @@ button:disabled{cursor:default;}
   const statusLines = all('[data-status]');
   const errorLine = document.querySelector('[data-error]');
   const widgetStatus = document.querySelector('[data-widget-status]');
-  const failureToggle = document.getElementById('simulate-failure');
   const form = document.getElementById('settings');
   const slots = { full: document.getElementById('slot-full'), widget: document.getElementById('slot-widget'), closed: document.getElementById('slot-closed') };
   const fullWindow = slots.full.querySelector('.window');
@@ -704,7 +695,8 @@ button:disabled{cursor:default;}
     retryButton.hidden = true;
     setSending(true);
     setStatus('Отправляю настройки на устройство…');
-    const fails = failureToggle.checked;
+    // Failure simulation moves to the backend mock (see the ws-status ticket).
+    const fails = false;
     // A device that answers does so at once; one that does not makes the controller wait for a time-out.
     sendTimer = setTimeout(() => {
       setSending(false);
@@ -850,31 +842,43 @@ button:disabled{cursor:default;}
     startLoop();
   }
 
+  // Window controls drive the real desktop window over the QWebChannel bridge;
+  // the prototype's slot-switching (widget/closed screens) stays unreachable.
+  const SHELL_ACTIONS = ['minimize', 'close'];
   for (const button of all('[data-action]')) {
+    if (!SHELL_ACTIONS.includes(button.dataset.action)) continue;
     button.addEventListener('click', () => {
       const action = button.dataset.action;
-      if (action === 'minimize') { show('widget'); slots.widget.querySelector('[data-action="expand"]').focus(); }
-      else if (action === 'expand' || action === 'open') { show('full'); slots.full.querySelector('[data-action="minimize"]').focus(); }
-      else if (action === 'close') { show('closed'); slots.closed.querySelector('[data-action="open"]').focus(); }
-      else if (action === 'maximize') {
-        maximized = !maximized;
-        button.setAttribute('aria-pressed', String(maximized));
-        button.setAttribute('aria-label', maximized ? 'Восстановить размер окна' : 'Развернуть во весь экран');
-        layout();
-      }
+      if (action === 'minimize') { if (window.bridge) window.bridge.minimize(); }
+      else if (action === 'close') { if (window.bridge) window.bridge.close(); }
     });
   }
 
   // ---------- Start ----------
   renderAll();
   layout();
-  // The full window is the home screen; on a desk too small to show it readably, the widget opens first.
-  const firstScale = Math.min(parseFloat(getComputedStyle(slots.full).getPropertyValue('--scale')) || 1, 1);
-  show(firstScale >= 0.75 ? 'full' : 'widget', false);
+  show('full', false);
   window.addEventListener('resize', layout);
   // The desk's size is all layout depends on. Follow it however it changes: window, zoom, or the harness wrapping.
   new ResizeObserver(layout).observe(slots.full.parentElement);
 })();
+</script>
+
+<script src="/qwebchannel.js"></script>
+<script>
+  // Desktop shell integration: QWebChannel bridge, titlebar drag, browser look suppression.
+  new QWebChannel(qt.webChannelTransport, channel => {
+    window.bridge = channel.objects.bridge;
+  });
+
+  const titlebar = document.querySelector('#slot-full .titlebar');
+  titlebar.addEventListener('mousedown', event => {
+    if (event.button !== 0) return;
+    if (event.target.closest('.winbtn')) return;
+    if (window.bridge) window.bridge.drag();
+  });
+
+  document.addEventListener('contextmenu', event => event.preventDefault());
 </script>
 </body>
 </html>

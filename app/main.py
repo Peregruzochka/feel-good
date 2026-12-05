@@ -6,10 +6,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from PySide6.QtCore import Qt, QUrl
+from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QMainWindow
 
 from app.backend.runner import start_server
+from app.bridge import WindowBridge
 
 
 def main() -> None:
@@ -22,12 +24,24 @@ def main() -> None:
 
     window = QMainWindow()
     window.setWindowTitle("Feel Good")
+    window.setWindowFlags(Qt.WindowType.FramelessWindowHint)
+    window.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
     window.resize(1150, 780)
     window.setMinimumSize(900, 620)
 
     view = QWebEngineView()
+    # The page paints the rounded window on a transparent shell; the desktop shows through.
+    view.page().setBackgroundColor(Qt.GlobalColor.transparent)
+
+    # The channel must exist before the load starts, or the page never gets qt.webChannelTransport.
+    channel = QWebChannel(view.page())
+    bridge = WindowBridge(window)  # held for the app's lifetime: QWebChannel only wraps it
+    channel.registerObject("bridge", bridge)
+    view.page().setWebChannel(channel)
+
     view.load(QUrl(server.base_url))
     window.setCentralWidget(view)
+
     qt_app.aboutToQuit.connect(server.stop)
 
     window.show()
