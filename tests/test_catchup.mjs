@@ -97,7 +97,6 @@ test('acceptMark: мусор отбрасывается', () => {
 //   устройство с неизменным темпом; луч следует закону кадр за кадром) —
 
 const FRAME_MS = 16;
-const lockErr = (beam, target) => Math.abs(Catchup.errorOf(beam, target)) < CONSTS.lockFraction;
 
 // Детерминированный «рандом» (LCG), чтобы сценарий был воспроизводим.
 function lcg(seed) {
@@ -105,9 +104,10 @@ function lcg(seed) {
   return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
 }
 
-// Гонит погоню от начальной ошибки (в полупериодах) до замка, но не дольше
-// maxMs. Возвращает {caughtMs, maxStepRatio, reversed}. Цель всё время идёт
-// на базовой скорости — темп устройства не меняется.
+// Гонит погоню от начальной ошибки (в полупериодах; цель стартует на
+// err0HalfCycles при луче в 0) до первого замка (флаг locked из step), но не
+// дольше maxMs. Возвращает {caughtMs, maxStepRatio, reversed}. Цель всё время
+// идёт на базовой скорости — темп устройства не меняется.
 function race(err0HalfCycles, halfMs = HALF_MS, maxMs = 12000, jitter = null) {
   const rnd = jitter ? lcg(jitter.seed) : null;
   let beam = 0;
@@ -124,7 +124,7 @@ function race(err0HalfCycles, halfMs = HALF_MS, maxMs = 12000, jitter = null) {
     target += FRAME_MS / halfMs;
     if (rnd) target += (rnd() - 0.5) * 0.04; // дрожание цели ±2% полупериода
     t += FRAME_MS;
-    if (lockErr(beam, target)) return { caughtMs: t, maxStepRatio, reversed };
+    if (r.locked) return { caughtMs: t, maxStepRatio, reversed };
   }
   return { caughtMs: null, maxStepRatio, reversed };
 }
@@ -150,6 +150,18 @@ test('худший случай, замедление: луч впереди н�
   assert(r.caughtMs !== null, 'не догнал за 12 с');
   assert(r.caughtMs <= 1.15 * period, `догнал за ${r.caughtMs} мс — заметно дольше периода`);
   assert(r.caughtMs >= 0.7 * period, `догнал за ${r.caughtMs} мс — подозрительно мгновенно`);
+  assert(r.maxStepRatio <= CONSTS.maxMult + 1e-9, `шаг ×${r.maxStepRatio}`);
+  assert(!r.reversed, 'фаза пошла назад');
+});
+
+test('худший случай, замедление: луч впереди почти на целый полупериод — замер спеки 1.18 периода', () => {
+  const period = 2 * HALF_MS;
+  const r = race(-0.999);
+  assert(r.caughtMs !== null, 'не догнал за 12 с');
+  assert(r.caughtMs <= 1.25 * period, `догнал за ${r.caughtMs} мс`);
+  assert(r.caughtMs >= 0.7 * period, `догнал за ${r.caughtMs} мс — подозрительно мгновенно`);
+  assert(r.maxStepRatio <= CONSTS.maxMult + 1e-9, `шаг ×${r.maxStepRatio}`);
+  assert(!r.reversed, 'фаза пошла назад');
 });
 
 test('худший случай, ускорение: цель впереди почти на полцикла — догнал заметно быстрее периода', () => {
@@ -157,27 +169,18 @@ test('худший случай, ускорение: цель впереди п�
   const r = race(0.999);
   assert(r.caughtMs !== null, 'не догнал за 12 с');
   assert(r.caughtMs <= 0.9 * period, `догнал за ${r.caughtMs} мс`);
+  assert(r.maxStepRatio <= CONSTS.maxMult + 1e-9, `шаг ×${r.maxStepRatio}`);
+  assert(!r.reversed, 'фаза пошла назад');
 });
 
 test('скачок цели: цель телепортирует на 1.7 полупериода — луч не телепортирует, догоняет по короткой дуге', () => {
-  let beam = 0;
-  let target = 1.7; // короткая дуга: 0.3 полупериода, луч «впереди» → замедление
-  const halfMs = HALF_MS;
-  let t = 0;
-  let prevRatio = 0;
-  let reversed = false;
-  while (t < 12000 && !lockErr(beam, target)) {
-    const r = Catchup.step(beam, target, FRAME_MS, halfMs);
-    prevRatio = Math.max(prevRatio, (r.phase - beam) / (FRAME_MS / halfMs));
-    if (r.phase - beam <= 0) reversed = true;
-    beam = r.phase;
-    target += FRAME_MS / halfMs;
-    t += FRAME_MS;
-  }
-  assert(lockErr(beam, target), 'не догнал за 12 с');
-  assert(prevRatio <= CONSTS.maxMult + 1e-9, `шаг ×${prevRatio}`);
-  assert(!reversed, 'фаза пошла назад');
-  assert(t <= 0.75 * 2 * halfMs, `догнал за ${t} мс — дольше полупериода`);
+  // target − beam = 1.7 по кольцу = короткая дуга 0.3, луч «впереди» → замедление.
+  const period = 2 * HALF_MS;
+  const r = race(1.7);
+  assert(r.caughtMs !== null, 'не догнал за 12 с');
+  assert(r.caughtMs <= 0.75 * period, `догнал за ${r.caughtMs} мс — дольше полупериода`);
+  assert(r.maxStepRatio <= CONSTS.maxMult + 1e-9, `шаг ×${r.maxStepRatio}`);
+  assert(!r.reversed, 'фаза пошла назад');
 });
 
 process.exit(failed ? 1 : 0);
