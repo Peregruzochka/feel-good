@@ -98,7 +98,13 @@ jobs:
           sed -i 's|http://deb.debian.org|http://archive.debian.org|g; s|http://security.debian.org|http://archive.debian.org|g' /etc/apt/sources.list
           sed -i '/buster-updates/d' /etc/apt/sources.list
           apt-get -o Acquire::Check-Valid-Until=false update
-          apt-get install -y --no-install-recommends git ca-certificates curl binutils libgl1 libegl1
+          # The Qt shared libraries refuse to even import without their host
+          # dependencies; WebEngine adds the usual Chromium set (nss, xcb
+          # family, alsa). The wheel bundles none of these.
+          apt-get install -y --no-install-recommends git ca-certificates curl binutils \
+            libgl1 libegl1 libfontconfig1 libfreetype6 libnss3 \
+            libxcomposite1 libxdamage1 libxrandr2 libxkbcommon0 libx11-xcb1 libxcb1 \
+            libasound2 libxtst6
 
       - uses: actions/checkout@v4
 
