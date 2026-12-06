@@ -3,9 +3,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 /tmp/
-.scratch
-docs/
-.git/
 build/
 dist/
 *.ico
+.font-cache/
