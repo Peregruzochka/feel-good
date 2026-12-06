@@ -113,7 +113,17 @@ jobs:
           echo "/opt/python/bin" >> "$GITHUB_PATH"
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        # PySide6 >= 6.10 ships linux wheels built against glibc newer than
+        # Debian 10's 2.28 (pip sees nothing above 6.9.3 here). The app only
+        # uses stable Qt APIs, so the linux build pins the newest line that
+        # keeps the Astra 1.7 glibc floor; Windows keeps 6.12.1. Pre-6.12,
+        # QtWebEngine lives inside PySide6_Addons, so the split
+        # PySide6_WebEngine/PySide6_Pdf wheels from requirements.txt have no
+        # counterpart here.
+        run: |
+          grep -v -E '^(PySide6|shiboken6)' requirements.txt > /tmp/req-core.txt
+          pip install -r /tmp/req-core.txt
+          pip install PySide6==6.9.3 PySide6_Addons==6.9.3 PySide6_Essentials==6.9.3 shiboken6==6.9.3
 
       - name: Build the binary
         env:
