@@ -1,8 +1,10 @@
 name: release
 
+# Merging into `release` is the release decision: master accumulates the
+# reviewed changes, a master -> release merge cuts the next v0.1.N.
 on:
   push:
-    branches: [master]
+    branches: [release]
 
 permissions:
   contents: write

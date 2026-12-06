@@ -69,11 +69,13 @@ docs/agents/         agent workflow docs (issue tracker, triage, domain docs)
 
 ## Releases
 
-Every merge to `master` is released automatically: tests run first, then the
-app is built for Windows x64 and Linux x64 (the Linux build is produced in a
-Debian 10 container, so the binary needs glibc ≥ 2.28 — Astra Linux 1.7 and
-anything newer qualify) and published as a GitHub release tagged `v0.1.N`,
-with auto-generated notes from the merged pull requests.
+Merges to `master` only run the tests — cutting a release is a separate
+decision. To release, merge `master` into the `release` branch: that merge
+re-runs the tests, builds the app for Windows x64 and Linux x64 (the Linux
+build is produced in a Debian 10 container, so the binary needs
+glibc ≥ 2.28 — Astra Linux 1.7 and anything newer qualify) and publishes a
+GitHub release tagged `v0.1.N`, with auto-generated notes from the merged
+pull requests.
 
 ## License
 
