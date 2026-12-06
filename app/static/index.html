@@ -451,6 +451,7 @@ button:disabled{cursor:default;}
 
 </main>
 
+<script src="/catchup.js"></script>
 <script>
 (function () {
   'use strict';
@@ -717,8 +718,9 @@ button:disabled{cursor:default;}
       sent = true;
       setSending(false);
       // The device has just taken the sent period, stretching its own timeline
-      // around the current position; the strip follows at once instead of waiting
-      // for the mark window to catch up with the new tempo.
+      // around the current position; the anchor mirrors that stretch and the
+      // target tempo switches at once, while the drawn phase stays where it is —
+      // the catch-up law races the strip to the new tempo with no teleport.
       if (sync.anchor !== null) {
         const now = performance.now();
         const oldHalf = sync.half || state.period * 500;
@@ -761,9 +763,12 @@ button:disabled{cursor:default;}
     socket.onclose = () => {
       if (statusSocket === socket) {
         // Marks of a broken socket say nothing about the device's next extremes.
+        // The drawn phase and the last known tempo stay: the strip keeps swinging
+        // at the same pace until the socket returns and marks race it back in —
+        // no teleport to a wall-clock free-run.
         sync.marks = [];
         sync.diffs = [];
-        sync.half = 0;
+        sync.lastTs = null;
         sync.anchor = null;
         setTimeout(connectStatus, 2000);
       }
@@ -772,32 +777,61 @@ button:disabled{cursor:default;}
   }
   connectStatus();
 
-  // ---------- Device clock (the head's phase and tempo, borrowed from the marks) ----------
+  // ---------- Device clock (marks set the target; the beam races toward it) ----------
   // A mark carries the server's epoch time of one extreme; next to the local receive
-  // time it gives the clock shift, and the newest mark re-anchors the phase: at
-  // `sync.anchor.at` the head stands at the `sync.anchor.edge` extreme. Neighbouring
-  // mark pairs give the device's half period, so the picture runs at the device's
-  // real tempo even when the panel's value is stale or a send has failed. Until
-  // marks flow (and while the socket is down) the strip free-runs on the panel value.
-  const sync = { marks: [], diffs: [], offset: 0, half: 0, anchor: null };
+  // time it gives the clock shift, and the newest trusted mark re-anchors the device
+  // timeline: at `sync.anchor.at` the device stands at the `sync.anchor.edge`
+  // extreme. Neighbouring mark pairs give the device's half period. Marks only ever
+  // update the TARGET — the drawn phase (`beamPhase`, half-cycles since the left
+  // extreme) is the strip's own integrator state, advanced by the catch-up law
+  // (Catchup.step) once per frame, so it never teleports: it merely changes pace
+  // until it meets the target. Until marks flow (and while the socket is down or
+  // the anchor is stale) the strip free-runs at multiplier 1 on the last known
+  // tempo — no visible event at all.
+  const sync = { marks: [], diffs: [], offset: 0, half: 0, anchor: null, lastTs: null };
+  let beamPhase = 0;
+
+  // Dev hook: `?phase=<fraction of a cycle>` shifts the free-run start so a
+  // catch-up race is reproducible with any error, sign and magnitude. Harmless
+  // on a normal launch (no param → the usual start).
+  const requestedPhase = parseFloat(new URLSearchParams(location.search).get('phase'));
+  if (Number.isFinite(requestedPhase)) beamPhase = (((requestedPhase % 1) + 1) % 1) * 2;
 
   function syncMark(message) {
     const at = performance.now();
-    const prev = sync.marks[sync.marks.length - 1];
-    if (prev) sync.diffs.push(message.ts - prev.ts);
-    if (sync.diffs.length > 8) sync.diffs.shift();
+    // Trusted-mark filter: an interval deviating from the expected half is an
+    // outlier — dropped silently. The interval is measured against the last
+    // RECEIVED mark (`lastTs`) whether it was accepted or not, so one dropped
+    // bridge mark of a tempo switch can't poison the reference for the marks
+    // that follow.
+    const prevTs = sync.lastTs;
+    sync.lastTs = message.ts;
+    if (prevTs !== null && !Catchup.acceptMark(message.ts - prevTs, sync.half || state.period * 500)) return;
+    if (prevTs !== null) {
+      sync.diffs.push(message.ts - prevTs);
+      if (sync.diffs.length > 8) sync.diffs.shift();
+    }
     sync.marks.push({ ts: message.ts, at });
     if (sync.marks.length > 8) sync.marks.shift();
     // Delivery jitter averages out over the window of the recent marks; the median
     // keeps one bridge interval of a tempo switch from skewing the measured half.
     sync.offset = sync.marks.reduce((sum, m) => sum + (m.ts - m.at), 0) / sync.marks.length;
-    sync.half = median(sync.diffs);
+    sync.half = median(sync.diffs) || sync.half;
     sync.anchor = { at: message.ts - sync.offset, edge: message.edge };
   }
 
   function syncFresh(now) {
     // A stale anchor (device quiet, socket down) must not keep driving the picture.
-    return sync.anchor !== null && now - sync.anchor.at < Math.max(3000, sync.half * 4);
+    return sync.anchor !== null && sync.half > 0 && now - sync.anchor.at < Math.max(3000, sync.half * 4);
+  }
+
+  // Where the device stands at the local moment `now`, in the beamPhase
+  // convention (0 = left extreme sweeping right, 1 = right extreme), or null
+  // when there is no fresh target to race toward.
+  function targetPhase(now) {
+    if (!syncFresh(now)) return null;
+    const halfCycles = (now - sync.anchor.at) / sync.half;
+    return (((halfCycles % 2) + 2) % 2 + (sync.anchor.edge === 'left' ? 0 : 1)) % 2;
   }
 
   // ---------- LED strip ----------
@@ -823,21 +857,14 @@ button:disabled{cursor:default;}
     ctx.fill();
   }
 
-  // Where the head stands at the local moment `now`: a triangle wave between the
-  // extremes. The device owns the tempo and the phase (see the device clock); the
-  // panel's period only steers the free-run before the marks take over.
-  function headPosition(now) {
+  // Where the head stands: the drawn phase (advanced by the catch-up law in
+  // tick, see the device clock) mapped onto the triangle wave between the
+  // extremes. Half-cycle 0 is the left extreme sweeping to the right.
+  function headPosition() {
     const last = LED_COUNT - 1;
     if (reducedMotion.matches) return [92, 1];
-    const half = sync.half || state.period * 500;
-    if (syncFresh(now)) {
-      const halfCycles = (now - sync.anchor.at) / half;
-      // Half-cycle 0 is the anchor extreme; the left one sweeps to the right.
-      const phase = (((halfCycles % 2) + 2) % 2 + (sync.anchor.edge === 'left' ? 0 : 1)) % 2;
-      return [phase < 1 ? phase * last : (2 - phase) * last, phase < 1 ? 1 : -1];
-    }
-    const cycle = (now / (half * 2)) % 1;
-    return [cycle < 0.5 ? cycle * 2 * last : (2 - cycle * 2) * last, cycle < 0.5 ? 1 : -1];
+    const phase = ((beamPhase % 2) + 2) % 2;
+    return [phase < 1 ? phase * last : (2 - phase) * last, phase < 1 ? 1 : -1];
   }
 
   function drawStrip(strip, now) {
@@ -850,7 +877,7 @@ button:disabled{cursor:default;}
     const span = (LED_COUNT - 1) * pitch + size;
     const x0 = (width - span) / 2;
     const y0 = (height - size) / 2;
-    const [position, direction] = headPosition(now);
+    const [position, direction] = headPosition();
     const head = Math.round(position);
     const [r, g, b] = hexToRgb(state.beam);
     ctx.fillStyle = token('--stage-led-off');
@@ -879,9 +906,49 @@ button:disabled{cursor:default;}
   }
 
   let frame = 0;
+  let lastFrameTs = 0;
   const running = () => !reducedMotion.matches && !document.hidden && mode !== 'closed';
+
+  // One step of the catch-up law per frame. The law never teleports: with no
+  // fresh target it just keeps the last tempo (multiplier 1), with a target it
+  // changes pace (×0.5…×2) until the phases meet. A huge gap (the tab was
+  // hidden, frames were skipped) is capped so the strip resumes from where it
+  // stopped and races from there, instead of fast-forwarding through the pause.
+  function advanceBeam(now) {
+    const dt = lastFrameTs ? Math.min(now - lastFrameTs, 1000) : 0;
+    lastFrameTs = now;
+    if (dt <= 0) return;
+    const half = sync.half || state.period * 500;
+    const target = targetPhase(now);
+    if (target === null) {
+      beamPhase += dt / half;
+      return;
+    }
+    const result = Catchup.step(beamPhase, target, dt, half);
+    beamPhase = result.phase;
+    logRace(target, result, now);
+  }
+
+  // Console diagnostics for tuning (spec: the error and the multiplier go to
+  // the console, not to the screen). Throttled to one line per half second.
+  let wasRacing = false;
+  let lastRaceLog = 0;
+  function logRace(target, result, now) {
+    const err = Catchup.errorOf(beamPhase, target);
+    if (result.locked) {
+      if (wasRacing) console.log(`beam: caught up, err ${(err * 100).toFixed(1)}% of half`);
+      wasRacing = false;
+      return;
+    }
+    const line = `beam: err ${(err * 100).toFixed(1)}% of half, pace ×${result.multiplier.toFixed(2)}`;
+    if (!wasRacing || now - lastRaceLog > 500) console.log(line);
+    wasRacing = true;
+    lastRaceLog = now;
+  }
+
   function tick(now) {
     frame = 0;
+    advanceBeam(now);
     drawStrips(now);
     if (running()) frame = requestAnimationFrame(tick);
   }
