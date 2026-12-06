@@ -151,7 +151,9 @@ jobs:
           path: FeelGood-linux-x64.tar.gz
 
   release:
-    needs: [build-windows, build-linux]
+    # version is in needs explicitly: job outputs reach only the jobs that
+    # name the producing job directly, transitively is not enough.
+    needs: [tests, version, build-windows, build-linux]
     runs-on: ubuntu-22.04
     env:
       GH_TOKEN: ${{ github.token }}
