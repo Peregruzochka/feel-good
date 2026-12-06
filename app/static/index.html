@@ -913,10 +913,10 @@ button:disabled{cursor:default;}
 
   // One step of the catch-up law per frame. The law never teleports: with no
   // fresh target it just keeps the last tempo (multiplier 1), with a target it
-  // changes pace (×0.5…×2) until the phases meet. A huge gap (the tab was
-  // hidden, frames were skipped) is capped at a quarter of a half-period per
-  // frame, so even a long pause replays as a few fast but continuous frames —
-  // the strip visibly races through the missed time instead of jumping.
+  // changes pace (×0.5…×2) until the phases meet. The dt cap guards only odd
+  // in-loop stalls; planned pauses (hidden, minimized, closed) reset the frame
+  // clock in stopLoop, so the strip resumes from where it stopped and races
+  // from there.
   function advanceBeam(now) {
     const half = currentHalf();
     const dt = lastFrameTs ? Math.min(now - lastFrameTs, half / 4, 1000) : 0;
@@ -961,6 +961,10 @@ button:disabled{cursor:default;}
   function stopLoop() {
     cancelAnimationFrame(frame);
     frame = 0;
+    // A planned pause is not skipped time to fast-forward through: on resume
+    // (dt = 0 on the first frame) the strip continues from the frozen position
+    // and the law races it to wherever the device is now.
+    lastFrameTs = 0;
   }
 
   for (const strip of strips) {
