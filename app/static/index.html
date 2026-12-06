@@ -723,7 +723,7 @@ button:disabled{cursor:default;}
       // the catch-up law races the strip to the new tempo with no teleport.
       if (sync.anchor !== null) {
         const now = performance.now();
-        const oldHalf = sync.half || state.period * 500;
+        const oldHalf = currentHalf();
         const phase = (now - sync.anchor.at) / oldHalf;
         sync.anchor.at = now - phase * (state.period * 500);
       }
@@ -790,6 +790,8 @@ button:disabled{cursor:default;}
   // tempo — no visible event at all.
   const sync = { marks: [], diffs: [], offset: 0, half: 0, anchor: null, lastTs: null };
   let beamPhase = 0;
+  const currentHalf = () => sync.half || state.period * 500;
+  const wrapPhase = (value) => ((value % 2) + 2) % 2;
 
   // Dev hook: `?phase=<fraction of a cycle>` shifts the free-run start so a
   // catch-up race is reproducible with any error, sign and magnitude. Harmless
@@ -806,7 +808,7 @@ button:disabled{cursor:default;}
     // that follow.
     const prevTs = sync.lastTs;
     sync.lastTs = message.ts;
-    if (prevTs !== null && !Catchup.acceptMark(message.ts - prevTs, sync.half || state.period * 500)) return;
+    if (prevTs !== null && !Catchup.acceptMark(message.ts - prevTs, currentHalf())) return;
     if (prevTs !== null) {
       sync.diffs.push(message.ts - prevTs);
       if (sync.diffs.length > 8) sync.diffs.shift();
@@ -831,7 +833,7 @@ button:disabled{cursor:default;}
   function targetPhase(now) {
     if (!syncFresh(now)) return null;
     const halfCycles = (now - sync.anchor.at) / sync.half;
-    return (((halfCycles % 2) + 2) % 2 + (sync.anchor.edge === 'left' ? 0 : 1)) % 2;
+    return wrapPhase(halfCycles + (sync.anchor.edge === 'left' ? 0 : 1));
   }
 
   // ---------- LED strip ----------
@@ -863,7 +865,7 @@ button:disabled{cursor:default;}
   function headPosition() {
     const last = LED_COUNT - 1;
     if (reducedMotion.matches) return [92, 1];
-    const phase = ((beamPhase % 2) + 2) % 2;
+    const phase = wrapPhase(beamPhase);
     return [phase < 1 ? phase * last : (2 - phase) * last, phase < 1 ? 1 : -1];
   }
 
@@ -912,29 +914,30 @@ button:disabled{cursor:default;}
   // One step of the catch-up law per frame. The law never teleports: with no
   // fresh target it just keeps the last tempo (multiplier 1), with a target it
   // changes pace (×0.5…×2) until the phases meet. A huge gap (the tab was
-  // hidden, frames were skipped) is capped so the strip resumes from where it
-  // stopped and races from there, instead of fast-forwarding through the pause.
+  // hidden, frames were skipped) is capped at a quarter of a half-period per
+  // frame, so even a long pause replays as a few fast but continuous frames —
+  // the strip visibly races through the missed time instead of jumping.
   function advanceBeam(now) {
-    const dt = lastFrameTs ? Math.min(now - lastFrameTs, 1000) : 0;
+    const half = currentHalf();
+    const dt = lastFrameTs ? Math.min(now - lastFrameTs, half / 4, 1000) : 0;
     lastFrameTs = now;
     if (dt <= 0) return;
-    const half = sync.half || state.period * 500;
     const target = targetPhase(now);
     if (target === null) {
       beamPhase += dt / half;
       return;
     }
+    const err = Catchup.errorOf(beamPhase, target);
     const result = Catchup.step(beamPhase, target, dt, half);
     beamPhase = result.phase;
-    logRace(target, result, now);
+    logRace(err, result, now);
   }
 
   // Console diagnostics for tuning (spec: the error and the multiplier go to
   // the console, not to the screen). Throttled to one line per half second.
   let wasRacing = false;
   let lastRaceLog = 0;
-  function logRace(target, result, now) {
-    const err = Catchup.errorOf(beamPhase, target);
+  function logRace(err, result, now) {
     if (result.locked) {
       if (wasRacing) console.log(`beam: caught up, err ${(err * 100).toFixed(1)}% of half`);
       wasRacing = false;
