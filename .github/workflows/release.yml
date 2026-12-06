@@ -98,20 +98,18 @@ jobs:
           sed -i 's|http://deb.debian.org|http://archive.debian.org|g; s|http://security.debian.org|http://archive.debian.org|g' /etc/apt/sources.list
           sed -i '/buster-updates/d' /etc/apt/sources.list
           apt-get -o Acquire::Check-Valid-Until=false update
-          apt-get install -y --no-install-recommends git ca-certificates curl jq xz-utils
+          apt-get install -y --no-install-recommends git ca-certificates curl
 
       - uses: actions/checkout@v4
 
       # Buster ships Python 3.7, which PySide6 6.12 refuses; instead of
-      # compiling CPython on gcc 8.3, drop in a portable glibc-2.17+ build.
+      # compiling CPython on gcc 8.3, drop in a pinned portable glibc-2.17+
+      # build. Pinned: the "resolve latest via the API" dance is fragile and
+      # needs an authenticated token this container does not have.
       - name: Install Python 3.12 (python-build-standalone)
         run: |
-          url="$(curl -s https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest \
-            | jq -r '.assets[].browser_download_url' \
-            | grep -E 'cpython-3\.12\.[0-9.+]*x86_64-unknown-linux-gnu-install_only(_stripped)?\.tar\.gz$' \
-            | head -1)"
-          echo "downloading $url"
-          curl -sL "$url" | tar -xz -C /opt
+          curl -fsSL "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16+20261201-x86_64-unknown-linux-gnu-install_only.tar.gz" | tar -xz -C /opt
+          test -x /opt/python/bin/python3
           echo "/opt/python/bin" >> "$GITHUB_PATH"
 
       - name: Install dependencies
