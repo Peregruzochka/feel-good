@@ -57,21 +57,44 @@ class MainWindow(QMainWindow):
         self._session_ending = True
 
 
+def _split_dev_arguments(argv: list[str]) -> tuple[list[str], int]:
+    """Pull the dev flags (`--console`, `--port N`) out of argv: Qt and Chromium never see them.
+
+    `--port` pins the backend port, so tools/device.py can reach it without the port file.
+    """
+    port = 0
+    rest: list[str] = []
+    skip_next = False
+    for i, arg in enumerate(argv):
+        if skip_next:
+            skip_next = False
+            continue
+        if arg == "--console":
+            continue
+        if arg == "--port":
+            port = int(argv[i + 1])
+            skip_next = True
+            continue
+        rest.append(arg)
+    return rest, port
+
+
 def main() -> None:
     """Open the window; the console the process was launched from shows the backend log.
 
-    `--console` is a documented alias of the same behaviour; it is dropped from argv
-    so Qt and Chromium never see a foreign option.
+    `--console` is a documented alias of the same behaviour; both dev flags are dropped
+    from argv so Qt and Chromium never see a foreign option.
     """
     # QtWebEngine requires shared OpenGL contexts before the QApplication exists.
     _claim_taskbar_identity()
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
-    qt_app = QApplication([arg for arg in sys.argv if arg != "--console"])
+    qt_args, port = _split_dev_arguments(sys.argv)
+    qt_app = QApplication(qt_args)
     qt_app.setApplicationName("Feel Good")
     icon = app_icon()
     qt_app.setWindowIcon(icon)
 
-    server = start_server()
+    server = start_server(port=port)
 
     window = MainWindow()
     window.setWindowTitle("Feel Good")

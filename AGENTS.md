@@ -1,6 +1,14 @@
 # Feel Good
 
-Прототипы HTML-дизайна (см. `prototypes/`).
+EMDR-тренажёр: настольное приложение (PySide6 + QtWebEngine) с FastAPI-бэкендом и мок-устройством.
+
+## Running the app
+
+Зависимости живут в `.venv` в корне репо; системный `python` их не имеет (упадёт на `loguru`). Запуск:
+
+```bash
+./.venv/Scripts/python.exe app/main.py
+```
 
 ## Agent skills
 

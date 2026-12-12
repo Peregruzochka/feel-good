@@ -1,8 +1,8 @@
 # Feel Good
 
-A desktop controller for EMDR therapy: you tune the session parameters, press
-send, and the device drives vibration, sound and a light strip with a sweeping
-beam.
+A desktop controller for EMDR therapy: you tune the session parameters, every
+committed change saves to the device on its own, and the device drives
+vibration, sound and a light strip with a sweeping beam.
 
 ![Feel Good in action](docs/img/demo.gif)
 
@@ -41,9 +41,26 @@ produces `dist/FeelGood.exe` — a windowed onefile build, no UPX.
 ## Tests
 
 ```bash
-pytest                    # server, params, marks, data-path resolution
-node tests/test_catchup.mjs  # the beam catch-up law, pure module
+pytest                        # server, params, marks, connection, data-path resolution
+node tests/test_catchup.mjs   # the beam catch-up law, pure module
+node tests/test_beat.mjs      # the connection indicator beat, pure module
 ```
+
+## Dev CLI: connect / disconnect the mock device
+
+The mock device can be taken away and given back while the app is running —
+that is what drives the red/green connection indicator and the save errors.
+
+```bash
+python tools/device.py disconnect   # «Не подключено»: saves fail, marks stop
+python tools/device.py connect      # back online
+python tools/device.py status
+```
+
+The CLI finds the backend through `tmp/backend.port`, which the app writes on
+every start from a source checkout (a frozen exe does not). To pin the port
+explicitly, pass it to both sides: `python app/main.py --port 8765` and
+`python tools/device.py disconnect --port 8765`.
 
 ## Project layout
 
@@ -60,11 +77,13 @@ app/
   static/
     index.html       the whole controller UI
     catchup.js       the beam catch-up law (pure module)
+    beat.js          the connection indicator beat (pure module)
   assets/            the single PNG that brands window, tray and taskbar
-prototypes/          HTML design prototypes the app grew from
+tools/
+  device.py          dev CLI: connect / disconnect / status of the mock device
 docs/agents/         agent workflow docs (issue tracker, triage, domain docs)
 .scratch/            local specs and tickets per feature
-.github/workflows/   CI: tests on PR, release build on merge to master
+.github/workflows/   CI: tests on PRs, release build on push to the release branch
 ```
 
 ## Releases

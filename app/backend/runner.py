@@ -1,6 +1,8 @@
 import copy
+import sys
 import threading
 import time
+from pathlib import Path
 
 import uvicorn
 
@@ -46,6 +48,19 @@ def _bound_port(server: uvicorn.Server) -> int:
     return server.servers[0].sockets[0].getsockname()[1]
 
 
+def _write_port_file(port: int) -> None:
+    """A dev navigation aid: tools/device.py finds the backend through this file.
+
+    Only a source checkout writes it: a frozen exe has neither the repo's tmp/
+    nor the dev-CLI workflow around it.
+    """
+    if getattr(sys, "frozen", False):
+        return
+    port_file = Path(__file__).resolve().parent.parent.parent / "tmp" / "backend.port"
+    port_file.parent.mkdir(exist_ok=True)
+    port_file.write_text(str(port), encoding="ascii")
+
+
 def start_server(port: int = 0) -> ServerHandle:
     """Start serving the app on 127.0.0.1. Port 0 asks the OS for a free port."""
     config = uvicorn.Config(create_app(), host=HOST, port=port, log_level="warning", log_config=_uvicorn_logging())
@@ -60,4 +75,6 @@ def start_server(port: int = 0) -> ServerHandle:
             raise RuntimeError("backend failed to start within timeout")
         time.sleep(0.05)
 
-    return ServerHandle(HOST, _bound_port(server), server, thread)
+    port = _bound_port(server)
+    _write_port_file(port)
+    return ServerHandle(HOST, port, server, thread)

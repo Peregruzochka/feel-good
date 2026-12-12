@@ -28,6 +28,9 @@
   --stage-dot:#17282B;
   --stage-led-off:#122326;
   --beam:#F08030;
+  /* The connection indicator shares the palette's own green and red (the beam presets). */
+  --ok:#34C759;
+  --fail:#FF4D42;
 
   --font-ui:"Golos Text","Segoe UI",system-ui,sans-serif;
   --font-value:"JetBrains Mono",Consolas,"Lucida Console",monospace;
@@ -213,20 +216,28 @@ button:disabled{cursor:default;}
 .preset input:checked + .preset__dot::after{content:"";position:absolute;inset:-3px;border:var(--stroke) solid var(--on-ink);border-radius:50%;}
 .preset input:focus-visible + .preset__dot{outline:2px solid var(--on-ink);outline-offset:2px;}
 
-/* ---------- Send ---------- */
-.tile--send{justify-content:center;}
-.send{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:64px;padding:0 var(--s-3);border:0;border-radius:var(--radius-control);background:var(--ink);color:var(--on-ink);font-weight:var(--weight-semibold);letter-spacing:var(--track-label);line-height:1;transition:transform var(--dur-fast) var(--ease);}
-.send:hover{background:var(--ink);}
-.send:active{transform:translateY(1px);}
-.send:disabled,.send[aria-disabled="true"]{transform:none;cursor:default;}
-.send[aria-disabled="true"]:active{transform:none;}
+/* ---------- Connection ---------- */
+/* The lamp is a large LED centered in the tile: a green dot with a white plug
+   glyph and a radial halo (a miniature of the strip's head), or a filled
+   rounded warning triangle when the link is dead — no light, no beat. The
+   flare is driven per frame by the strip's loop (beat.js) on the dot itself;
+   the state swap animates the shape wrappers (transform + opacity only): the
+   outgoing shape fades and shrinks, the incoming one springs in with a slight
+   overshoot. */
+.connection{position:absolute;inset:0;}
+.connection__lamp{position:absolute;left:50%;top:50%;translate:-50% -50%;width:100px;height:100px;}
+.connection__glow{position:absolute;inset:-30px;border-radius:50%;background:radial-gradient(circle,var(--ok) 0%,transparent 70%);opacity:0;}
+.connection__shape{position:absolute;inset:0;display:grid;place-items:center;opacity:0;visibility:hidden;transform:scale(.7);transition:opacity 150ms var(--ease),transform 150ms var(--ease),visibility 0s 150ms;}
+.connection--ok .connection__shape--ok,.connection--fail .connection__shape--fail{opacity:1;visibility:visible;transform:none;transition:opacity 150ms var(--ease),transform 280ms cubic-bezier(.34,1.56,.64,1),visibility 0s;}
+.connection__dot{display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:var(--ok);}
 .spinner{display:none;flex:none;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;}
-.send[aria-busy="true"] .spinner{display:block;animation:spin 700ms linear infinite;}
+.connection .spinner{position:absolute;left:30px;top:30px;width:40px;height:40px;border-width:3px;}
+.connection[aria-busy="true"] .connection__shape,.connection[aria-busy="true"] .connection__glow{display:none;}
+.connection[aria-busy="true"] .spinner{display:block;animation:spin 700ms linear infinite;}
 @keyframes spin{to{transform:rotate(360deg);}}
-.send-status{margin-top:18px;text-align:center;line-height:18px;}
-.send-error{margin-top:18px;color:var(--ink);text-align:center;line-height:18px;}
-.send-error:empty{display:none;}
-.send-error:not(:empty) + .key--text{margin:var(--s-2) auto 0;}
+.connection__caption{position:absolute;left:0;right:0;bottom:16px;display:grid;place-items:center;}
+.connection__text{grid-area:1/1;opacity:0;visibility:hidden;transition:opacity var(--dur-state) var(--ease),visibility 0s var(--dur-state);}
+.connection--ok .connection__text--ok,.connection--fail .connection__text--fail{opacity:1;visibility:visible;transition:opacity var(--dur-state) var(--ease),visibility 0s;}
 .key--text{width:auto;height:36px;padding:0 var(--s-3);border-radius:var(--radius-chip);font-weight:var(--weight-medium);letter-spacing:var(--track-label);}
 
 /* ---------- LED strip ---------- */
@@ -239,7 +250,6 @@ button:disabled{cursor:default;}
 .strip--compact{flex:none;min-height:0;height:80px;}
 .strip--compact::before{inset:20px var(--s-5);background-size:10px 10px;}
 .window--widget .tile{flex:none;}
-.send--compact{height:60px;flex:none;}
 
 /* ---------- Closed ---------- */
 .closed{width:min(360px, calc(100vw - 4 * var(--s-3)));padding:var(--s-5);}
@@ -389,11 +399,29 @@ button:disabled{cursor:default;}
             </div>
           </section>
 
-          <section class="tile tile--send" aria-label="Отправка настроек" data-od-id="send">
-            <button type="submit" class="send" data-send><span class="spinner" aria-hidden="true"></span><span data-send-label>Отправить настройки</span></button>
-            <p class="caption send-status" role="status" data-status>Текущие параметры будут отправлены на устройство</p>
-            <p class="caption send-error" role="alert" data-error></p>
-            <button type="button" class="key key--text" data-send data-retry hidden>Повторить</button>
+          <section class="tile tile--connection" aria-label="Статус подключения" data-od-id="connection">
+            <div class="connection connection--fail" data-connection role="status">
+              <span class="connection__lamp" aria-hidden="true">
+                <span class="connection__glow"></span>
+                <span class="connection__shape connection__shape--ok">
+                  <span class="connection__dot">
+                    <svg viewBox="0 0 256 256" width="36" height="36" aria-hidden="true"><path fill="#FFFFFF" d="M237.66,66.34a8,8,0,0,0-11.32,0L192,100.69,155.31,64l34.35-34.34a8,8,0,1,0-11.32-11.32L144,52.69,117.66,26.34a8,8,0,0,0-11.32,11.32L112.69,44l-53,53a40,40,0,0,0,0,56.57l15.71,15.71L26.34,218.34a8,8,0,0,0,11.32,11.32l49.09-49.09,15.71,15.71a40,40,0,0,0,56.57,0l53-53,6.34,6.35a8,8,0,0,0,11.32-11.32L203.31,112l34.35-34.34A8,8,0,0,0,237.66,66.34ZM147.72,185a24,24,0,0,1-33.95,0L71,142.23a24,24,0,0,1,0-33.95l53-53L200.69,132Z"></path></svg>
+                  </span>
+                </span>
+                <span class="connection__shape connection__shape--fail">
+                  <svg viewBox="0 0 48 48" width="68" height="68" aria-hidden="true">
+                    <path d="M24 10L40 38H8z" fill="var(--fail)" stroke="var(--fail)" stroke-width="8" stroke-linejoin="round"/>
+                    <path d="M24 20v9" fill="none" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round"/>
+                    <circle cx="24" cy="34" r="2.1" fill="#FFFFFF"/>
+                  </svg>
+                </span>
+                <span class="spinner"></span>
+              </span>
+              <span class="caption connection__caption" aria-hidden="false">
+                <span class="connection__text connection__text--ok">Подключено</span>
+                <span class="connection__text connection__text--fail">Не подключено</span>
+              </span>
+            </div>
           </section>
         </div>
 
@@ -436,8 +464,7 @@ button:disabled{cursor:default;}
           </div>
         </div>
       </section>
-      <button type="button" class="send send--compact" data-send><span class="spinner" aria-hidden="true"></span><span data-send-label>Отправить настройки</span></button>
-      <p class="visually-hidden" role="status" data-widget-status></p>
+      <p class="visually-hidden" role="status" data-widget-status>Не подключено</p>
     </section>
   </div>
 
@@ -452,6 +479,7 @@ button:disabled{cursor:default;}
 </main>
 
 <script src="/catchup.js"></script>
+<script src="/beat.js"></script>
 <script>
 (function () {
   'use strict';
@@ -516,12 +544,10 @@ button:disabled{cursor:default;}
   const thumbSaturation = disc.querySelector('.thumb');
   const presetInputs = all('input[name="preset"]');
   const audioInputs = all('input[name="audio"]');
-  const sendButtons = all('[data-send]');
-  const retryButton = document.querySelector('[data-retry]');
-  const statusLines = all('[data-status]');
-  const errorLine = document.querySelector('[data-error]');
+  const connectionBox = document.querySelector('[data-connection]');
+  const connectionGlow = document.querySelector('.connection__glow');
+  const connectionDot = document.querySelector('.connection__dot');
   const widgetStatus = document.querySelector('[data-widget-status]');
-  const form = document.getElementById('settings');
   const slots = { full: document.getElementById('slot-full'), widget: document.getElementById('slot-widget'), closed: document.getElementById('slot-closed') };
   const fullWindow = slots.full.querySelector('.window');
 
@@ -599,35 +625,31 @@ button:disabled{cursor:default;}
     renderColour();
   }
 
-  // A change after a successful send means there is something to send again.
-  let sent = false;
-  let failed = false;
+  // Settings moved. Saving happens on the control's commit, not here; the only
+  // job left is the immediate redraw when the animation loop is off.
   function changed() {
-    if (sent) {
-      sent = false;
-      setStatus('Текущие параметры будут отправлены на устройство');
-    }
-    if (!failed) {
-      errorLine.textContent = '';
-      retryButton.hidden = true;
-    }
     if (reducedMotion.matches) drawStrips();
   }
 
-  function setStatus(text) {
-    for (const line of statusLines) line.textContent = text;
-  }
+  // ---------- Connection (two states; before the first WS data — not connected) ----------
+  // The lamp carries the state (green beating / warning triangle still) and the
+  // caption texts crossfade in CSS off the same root class; the hidden widget
+  // status mirrors the change for screen readers. The per-send texts are gone:
+  // saving is covered by the spinner (aria-busy), reachability by the shape.
+  let connected = false;
 
-  // Status wording belongs to the backend over WS; local text is only a fallback for a dead socket.
-  function setStatusEverywhere(text) {
-    setStatus(text);
-    widgetStatus.textContent = text;
-  }
-  function setStatusFallback(text) {
-    if (!(statusSocket && statusSocket.readyState === WebSocket.OPEN)) setStatusEverywhere(text);
+  function setConnection(value) {
+    connected = value;
+    connectionBox.classList.toggle('connection--ok', value);
+    connectionBox.classList.toggle('connection--fail', !value);
+    widgetStatus.textContent = value ? 'Подключено' : 'Не подключено';
+    if (!value) resetBeat(); // A dead link gives no light and no beat.
   }
 
   // ---------- Settings events ----------
+  // `input` keeps the picture live during a drag; the save fires on `change` —
+  // the commit (release after a drag, each keyboard press) — so intermediate
+  // values never reach the device.
   for (const input of boundInputs) {
     input.addEventListener('input', () => {
       const key = input.dataset.bind;
@@ -642,6 +664,7 @@ button:disabled{cursor:default;}
       }
       changed();
     });
+    input.addEventListener('change', save);
   }
 
   for (const button of stepButtons) {
@@ -651,16 +674,19 @@ button:disabled{cursor:default;}
       state[key] = clamp(round1(state[key] + Number(button.dataset.dir) * step), min, max);
       renderScalar(key);
       changed();
+      save();
     });
   }
 
   for (const input of Object.values(colourInputs)) {
     input.addEventListener('input', () => applyHsb(Number(colourInputs.hue.value), Number(colourInputs.sat.value) / 100, Number(colourInputs.bri.value) / 100));
+    input.addEventListener('change', save);
   }
-  for (const input of presetInputs) input.addEventListener('change', () => applyBeam(input.value));
-  for (const input of audioInputs) input.addEventListener('change', () => { state.audio = input.value; changed(); });
+  for (const input of presetInputs) input.addEventListener('change', () => { applyBeam(input.value); save(); });
+  for (const input of audioInputs) input.addEventListener('change', () => { state.audio = input.value; changed(); save(); });
 
   // Pointer on the ring and the disc; keyboard and screen readers use the three range inputs above them.
+  // The pick drags only redraw; the pointer release is the commit and saves.
   function bindPicker(element, pick) {
     const point = (event) => {
       const rect = element.getBoundingClientRect();
@@ -675,49 +701,37 @@ button:disabled{cursor:default;}
     element.addEventListener('pointermove', (event) => {
       if (element.hasPointerCapture(event.pointerId)) pick(...point(event));
     });
+    element.addEventListener('pointerup', save);
+    element.addEventListener('pointercancel', save);
   }
   bindPicker(ring, (x, y) => applyHsb(((Math.atan2(y - 0.5, x - 0.5) * 180) / Math.PI + 360) % 360, Number(colourInputs.sat.value) / 100, Number(colourInputs.bri.value) / 100));
   bindPicker(disc, (x, y) => applyHsb(hue, clamp01(x), 1 - clamp01(y)));
 
-  // ---------- Sending (POST /device/params on the backend) ----------
-  const SENT = 'Настройки отправлены на устройство';
-  const FAILED = 'Устройство не ответило. Проверьте, что оно подключено, и отправьте настройки ещё раз.';
-  let sending = false;
-  let widgetTimer = 0;
+  // ---------- Saving (POST /device/params on the backend; a commit saves the whole state) ----------
+  let saving = false;
+  let dirty = false;
 
-  const labelOf = (button) => button.querySelector('[data-send-label]');
-  // While sending, the buttons stay focusable and report it: disabling them would drop a keyboard user's focus.
-  function setSending(on) {
-    sending = on;
-    for (const button of sendButtons) {
-      if (on) { button.setAttribute('aria-busy', 'true'); button.setAttribute('aria-disabled', 'true'); }
-      else { button.removeAttribute('aria-busy'); button.removeAttribute('aria-disabled'); }
-    }
-    for (const button of sendButtons) {
-      const label = labelOf(button);
-      if (label) label.textContent = on ? 'Отправляю настройки' : 'Отправить настройки';
-    }
-  }
-
-  async function send() {
-    if (sending) return;
-    clearTimeout(widgetTimer);
-    failed = false;
-    errorLine.textContent = '';
-    retryButton.hidden = true;
-    setSending(true);
-    setStatusFallback('Отправляю настройки на устройство…');
-    const widgetButton = slots.widget.querySelector('[data-send]');
+  // One request in flight at a time. A commit that lands mid-flight marks the
+  // state dirty, and the just-finished request is followed by exactly one more
+  // carrying the current state — latest wins, no commit is silently dropped
+  // (the old `if (sending) return` guard lost those). The flight shows as the
+  // spinner in place of the lamp; the outcome is the lamp's business, not text.
+  async function save() {
+    if (saving) { dirty = true; return; }
+    saving = true;
+    connectionBox.setAttribute('aria-busy', 'true');
     try {
       const response = await fetch('/device/params', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(state),
       });
-      if (!response.ok) throw new Error(`backend answered ${response.status}`);
-      sent = true;
-      setSending(false);
-      // The device has just taken the sent period, stretching its own timeline
+      if (!response.ok) {
+        const failure = new Error(`backend answered ${response.status}`);
+        failure.status = response.status;
+        throw failure;
+      }
+      // The device has just taken the saved period, stretching its own timeline
       // around the current position; the anchor mirrors that stretch and the
       // target tempo switches at once, while the drawn phase stays where it is —
       // the catch-up law races the strip to the new tempo with no teleport.
@@ -729,24 +743,19 @@ button:disabled{cursor:default;}
       }
       sync.diffs = [];
       sync.half = state.period * 500;
-      // The status line is driven by WS messages; only the button label is local.
-      labelOf(widgetButton).textContent = 'Отправлено';
-      setStatusFallback(SENT);
-      widgetTimer = setTimeout(() => { if (!sending) labelOf(widgetButton).textContent = 'Отправить настройки'; }, 2500);
     } catch (error) {
-      failed = true;
-      setSending(false);
-      errorLine.textContent = FAILED;
-      retryButton.hidden = false;
-      setStatus('');
-      setStatusFallback(FAILED);
-      labelOf(widgetButton).textContent = 'Не отправлено, повторить';
-      if (mode === 'full') retryButton.focus();
+      // 503 is the device being unreachable: the lamp goes red at once (the WS
+      // poll confirms it with its own message). Any other failure says nothing
+      // about the link, so the lamp keeps its state.
+      if (error.status === 503) setConnection(false);
+    }
+    connectionBox.removeAttribute('aria-busy');
+    saving = false;
+    if (dirty) {
+      dirty = false;
+      save();
     }
   }
-
-  form.addEventListener('submit', (event) => { event.preventDefault(); send(); });
-  for (const button of sendButtons) button.addEventListener('click', () => { if (button.type !== 'submit') send(); });
 
   // ---------- Device status and marks (WebSocket; the backend pushes both at any moment) ----------
   let statusSocket = null;
@@ -755,8 +764,9 @@ button:disabled{cursor:default;}
     socket.onmessage = (event) => {
       const message = JSON.parse(event.data);
       if (message.type === 'mark') { syncMark(message); return; }
-      if (message.type !== 'status') return;
-      setStatusEverywhere(message.message);
+      if (message.type === 'connection') { setConnection(message.connected); return; }
+      // The saving statuses ("status") have no consumer any more: their texts died
+      // with the per-send captions — the spinner and the lamp tell the story now.
     };
     socket.onerror = () => socket.close();
     // Re-dial after a pause; the greeting on the new socket restores the current status.
@@ -949,9 +959,26 @@ button:disabled{cursor:default;}
     lastRaceLog = now;
   }
 
+  // ---------- Indicator beat (the same phase that drives the strip) ----------
+  // A flash at every extreme of the swing, shaped by beat.js and faded out on
+  // fast tempos. Only a connected lamp beats; stopping the loop (hidden window,
+  // reduced motion, closed screen) parks the lamp at its static glow.
+  function resetBeat() {
+    connectionGlow.style.opacity = connected ? String(Beat.CONSTS.glowBase) : '0';
+    connectionDot.style.transform = '';
+  }
+
+  function updateBeat() {
+    if (!connected) return;
+    const amp = Beat.pulse(wrapPhase(beamPhase), currentHalf());
+    connectionGlow.style.opacity = (Beat.CONSTS.glowBase + Beat.CONSTS.glowFlare * amp).toFixed(3);
+    connectionDot.style.transform = `scale(${(1 + Beat.CONSTS.dotScale * amp).toFixed(3)})`;
+  }
+
   function tick(now) {
     frame = 0;
     advanceBeam(now);
+    updateBeat();
     drawStrips(now);
     if (running()) frame = requestAnimationFrame(tick);
   }
@@ -965,6 +992,7 @@ button:disabled{cursor:default;}
     // (dt = 0 on the first frame) the strip continues from the frozen position
     // and the law races it to wherever the device is now.
     lastFrameTs = 0;
+    resetBeat(); // A parked loop leaves the lamp static, never frozen mid-flare.
   }
 
   for (const strip of strips) {
