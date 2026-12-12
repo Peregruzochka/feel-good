@@ -28,6 +28,9 @@
   --stage-dot:#17282B;
   --stage-led-off:#122326;
   --beam:#F08030;
+  /* The connection indicator shares the palette's own green and red (the beam presets). */
+  --ok:#34C759;
+  --fail:#FF4D42;
 
   --font-ui:"Golos Text","Segoe UI",system-ui,sans-serif;
   --font-value:"JetBrains Mono",Consolas,"Lucida Console",monospace;
@@ -213,20 +216,22 @@ button:disabled{cursor:default;}
 .preset input:checked + .preset__dot::after{content:"";position:absolute;inset:-3px;border:var(--stroke) solid var(--on-ink);border-radius:50%;}
 .preset input:focus-visible + .preset__dot{outline:2px solid var(--on-ink);outline-offset:2px;}
 
-/* ---------- Send ---------- */
-.tile--send{justify-content:center;}
-.send{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:64px;padding:0 var(--s-3);border:0;border-radius:var(--radius-control);background:var(--ink);color:var(--on-ink);font-weight:var(--weight-semibold);letter-spacing:var(--track-label);line-height:1;transition:transform var(--dur-fast) var(--ease);}
-.send:hover{background:var(--ink);}
-.send:active{transform:translateY(1px);}
-.send:disabled,.send[aria-disabled="true"]{transform:none;cursor:default;}
-.send[aria-disabled="true"]:active{transform:none;}
+/* ---------- Connection ---------- */
+/* The lamp is a miniature of the strip's head: a dot with a radial halo. Green
+   means connected, red means not — and a dead link gives no light, so the red
+   lamp carries no halo. The flare is driven per frame by the strip's loop
+   (beat.js); only the colour itself crosses the usual state transition. */
+.tile--connection{justify-content:center;}
+.connection{display:flex;align-items:center;justify-content:center;gap:10px;}
+.connection__lamp{position:relative;flex:none;width:20px;height:20px;}
+.connection__glow{position:absolute;inset:-6px;border-radius:50%;background:radial-gradient(circle,var(--ok) 0%,transparent 70%);opacity:0;}
+.connection__dot{position:absolute;inset:4px;border-radius:50%;background:var(--fail);transition:background-color var(--dur-state) var(--ease);}
+.connection--ok .connection__dot{background:var(--ok);}
 .spinner{display:none;flex:none;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;}
-.send[aria-busy="true"] .spinner{display:block;animation:spin 700ms linear infinite;}
+.connection .spinner{position:absolute;left:2px;top:2px;}
+.connection[aria-busy="true"] .connection__dot,.connection[aria-busy="true"] .connection__glow{display:none;}
+.connection[aria-busy="true"] .spinner{display:block;animation:spin 700ms linear infinite;}
 @keyframes spin{to{transform:rotate(360deg);}}
-.send-status{margin-top:18px;text-align:center;line-height:18px;}
-.send-error{margin-top:18px;color:var(--ink);text-align:center;line-height:18px;}
-.send-error:empty{display:none;}
-.send-error:not(:empty) + .key--text{margin:var(--s-2) auto 0;}
 .key--text{width:auto;height:36px;padding:0 var(--s-3);border-radius:var(--radius-chip);font-weight:var(--weight-medium);letter-spacing:var(--track-label);}
 
 /* ---------- LED strip ---------- */
@@ -239,7 +244,6 @@ button:disabled{cursor:default;}
 .strip--compact{flex:none;min-height:0;height:80px;}
 .strip--compact::before{inset:20px var(--s-5);background-size:10px 10px;}
 .window--widget .tile{flex:none;}
-.send--compact{height:60px;flex:none;}
 
 /* ---------- Closed ---------- */
 .closed{width:min(360px, calc(100vw - 4 * var(--s-3)));padding:var(--s-5);}
@@ -389,9 +393,15 @@ button:disabled{cursor:default;}
             </div>
           </section>
 
-          <section class="tile tile--send" aria-label="Статус сохранения" data-od-id="send">
-            <p class="caption send-status" role="status" data-status>Устройство готово</p>
-            <p class="caption send-error" role="alert" data-error></p>
+          <section class="tile tile--connection" aria-label="Статус подключения" data-od-id="connection">
+            <div class="connection connection--fail" data-connection role="status">
+              <span class="connection__lamp" aria-hidden="true">
+                <span class="connection__glow"></span>
+                <span class="connection__dot"></span>
+                <span class="spinner"></span>
+              </span>
+              <span class="caption connection__caption" data-connection-caption>Не подключено</span>
+            </div>
           </section>
         </div>
 
@@ -434,7 +444,7 @@ button:disabled{cursor:default;}
           </div>
         </div>
       </section>
-      <p class="visually-hidden" role="status" data-widget-status>Устройство готово</p>
+      <p class="visually-hidden" role="status" data-widget-status>Не подключено</p>
     </section>
   </div>
 
@@ -449,6 +459,7 @@ button:disabled{cursor:default;}
 </main>
 
 <script src="/catchup.js"></script>
+<script src="/beat.js"></script>
 <script>
 (function () {
   'use strict';
@@ -513,8 +524,10 @@ button:disabled{cursor:default;}
   const thumbSaturation = disc.querySelector('.thumb');
   const presetInputs = all('input[name="preset"]');
   const audioInputs = all('input[name="audio"]');
-  const statusLines = all('[data-status]');
-  const errorLine = document.querySelector('[data-error]');
+  const connectionBox = document.querySelector('[data-connection]');
+  const connectionCaption = document.querySelector('[data-connection-caption]');
+  const connectionGlow = document.querySelector('.connection__glow');
+  const connectionDot = document.querySelector('.connection__dot');
   const widgetStatus = document.querySelector('[data-widget-status]');
   const slots = { full: document.getElementById('slot-full'), widget: document.getElementById('slot-widget'), closed: document.getElementById('slot-closed') };
   const fullWindow = slots.full.querySelector('.window');
@@ -599,17 +612,20 @@ button:disabled{cursor:default;}
     if (reducedMotion.matches) drawStrips();
   }
 
-  function setStatus(text) {
-    for (const line of statusLines) line.textContent = text;
-  }
+  // ---------- Connection (two states; before the first WS data — not connected) ----------
+  // The lamp carries the state (green beating / red still), the caption names it,
+  // and the hidden widget status mirrors it for screen readers. The per-send texts
+  // are gone: saving is covered by the spinner (aria-busy), reachability by the colour.
+  let connected = false;
 
-  // Status wording belongs to the backend over WS; local text is only a fallback for a dead socket.
-  function setStatusEverywhere(text) {
-    setStatus(text);
+  function setConnection(value) {
+    connected = value;
+    connectionBox.classList.toggle('connection--ok', value);
+    connectionBox.classList.toggle('connection--fail', !value);
+    const text = value ? 'Подключено' : 'Не подключено';
+    connectionCaption.textContent = text;
     widgetStatus.textContent = text;
-  }
-  function setStatusFallback(text) {
-    if (!(statusSocket && statusSocket.readyState === WebSocket.OPEN)) setStatusEverywhere(text);
+    if (!value) resetBeat(); // A dead link gives no light and no beat.
   }
 
   // ---------- Settings events ----------
@@ -674,29 +690,29 @@ button:disabled{cursor:default;}
   bindPicker(disc, (x, y) => applyHsb(hue, clamp01(x), 1 - clamp01(y)));
 
   // ---------- Saving (POST /device/params on the backend; a commit saves the whole state) ----------
-  const SENDING = 'Сохраняю параметры…';
-  const SENT = 'Параметры сохранены';
-  const FAILED = 'Не сохранено: устройство недоступно';
   let saving = false;
   let dirty = false;
 
   // One request in flight at a time. A commit that lands mid-flight marks the
   // state dirty, and the just-finished request is followed by exactly one more
   // carrying the current state — latest wins, no commit is silently dropped
-  // (the old `if (sending) return` guard lost those). A failure leaves the
-  // error in place with no retry button: the next commit saves naturally.
+  // (the old `if (sending) return` guard lost those). The flight shows as the
+  // spinner in place of the lamp; the outcome is the lamp's business, not text.
   async function save() {
     if (saving) { dirty = true; return; }
     saving = true;
-    errorLine.textContent = '';
-    setStatusFallback(SENDING);
+    connectionBox.setAttribute('aria-busy', 'true');
     try {
       const response = await fetch('/device/params', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(state),
       });
-      if (!response.ok) throw new Error(`backend answered ${response.status}`);
+      if (!response.ok) {
+        const failure = new Error(`backend answered ${response.status}`);
+        failure.status = response.status;
+        throw failure;
+      }
       // The device has just taken the saved period, stretching its own timeline
       // around the current position; the anchor mirrors that stretch and the
       // target tempo switches at once, while the drawn phase stays where it is —
@@ -709,12 +725,13 @@ button:disabled{cursor:default;}
       }
       sync.diffs = [];
       sync.half = state.period * 500;
-      // The status line is driven by WS messages; this text is only a fallback for a dead socket.
-      setStatusFallback(SENT);
     } catch (error) {
-      errorLine.textContent = FAILED;
-      setStatusFallback(FAILED);
+      // 503 is the device being unreachable: the lamp goes red at once (the WS
+      // poll confirms it with its own message). Any other failure says nothing
+      // about the link, so the lamp keeps its state.
+      if (error.status === 503) setConnection(false);
     }
+    connectionBox.removeAttribute('aria-busy');
     saving = false;
     if (dirty) {
       dirty = false;
@@ -729,8 +746,9 @@ button:disabled{cursor:default;}
     socket.onmessage = (event) => {
       const message = JSON.parse(event.data);
       if (message.type === 'mark') { syncMark(message); return; }
-      if (message.type !== 'status') return;
-      setStatusEverywhere(message.message);
+      if (message.type === 'connection') { setConnection(message.connected); return; }
+      // The saving statuses ("status") have no consumer any more: their texts died
+      // with the per-send captions — the spinner and the lamp tell the story now.
     };
     socket.onerror = () => socket.close();
     // Re-dial after a pause; the greeting on the new socket restores the current status.
@@ -923,9 +941,26 @@ button:disabled{cursor:default;}
     lastRaceLog = now;
   }
 
+  // ---------- Indicator beat (the same phase that drives the strip) ----------
+  // A flash at every extreme of the swing, shaped by beat.js and faded out on
+  // fast tempos. Only a connected lamp beats; stopping the loop (hidden window,
+  // reduced motion, closed screen) parks the lamp at its static glow.
+  function resetBeat() {
+    connectionGlow.style.opacity = connected ? String(Beat.CONSTS.glowBase) : '0';
+    connectionDot.style.transform = '';
+  }
+
+  function updateBeat() {
+    if (!connected) return;
+    const amp = Beat.pulse(wrapPhase(beamPhase), currentHalf());
+    connectionGlow.style.opacity = (Beat.CONSTS.glowBase + Beat.CONSTS.glowFlare * amp).toFixed(3);
+    connectionDot.style.transform = `scale(${(1 + Beat.CONSTS.dotScale * amp).toFixed(3)})`;
+  }
+
   function tick(now) {
     frame = 0;
     advanceBeam(now);
+    updateBeat();
     drawStrips(now);
     if (running()) frame = requestAnimationFrame(tick);
   }
@@ -939,6 +974,7 @@ button:disabled{cursor:default;}
     // (dt = 0 on the first frame) the strip continues from the frozen position
     // and the law races it to wherever the device is now.
     lastFrameTs = 0;
+    resetBeat(); // A parked loop leaves the lamp static, never frozen mid-flare.
   }
 
   for (const strip of strips) {

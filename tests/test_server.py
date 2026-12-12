@@ -201,3 +201,81 @@ def test_changing_the_period_changes_the_mark_rate():
         assert interval == pytest.approx(100, abs=15)
     for interval in intervals_ms(slow)[STEADY_INTERVALS]:
         assert interval == pytest.approx(300, abs=15)
+
+
+# ---------- Connection ----------
+
+def receive_connection(ws):
+    """Connection messages share the socket with marks and statuses; walk to the next one."""
+    while True:
+        message = ws.receive_json()
+        if message["type"] == "connection":
+            return message
+
+
+def test_connection_endpoint_reports_and_sets_the_mock_state():
+    client = TestClient(create_app())
+
+    assert client.get("/device/connection").json() == {"type": "connection", "connected": True}
+
+    response = client.post("/device/connection", json={"connected": False})
+    assert response.status_code == 200
+    assert response.json() == {"type": "connection", "connected": False}
+    assert client.get("/device/connection").json()["connected"] is False
+    # An unreachable link refuses saves, like the real broken UART would.
+    assert client.post("/device/params", json=FULL_PARAMS).status_code == 503
+
+
+def test_connection_endpoint_rejects_a_non_boolean():
+    client = TestClient(create_app())
+
+    assert client.post("/device/connection", json={"connected": "yes"}).status_code == 422
+    assert client.post("/device/connection", json={}).status_code == 422
+
+
+def test_ws_greets_with_the_connection_snapshot_behind_the_status():
+    device = MockDevice(apply_delay_s=0)
+    device.set_failed(True)
+    client = TestClient(create_app(device))
+
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json() == {"type": "status", "state": "ready", "message": "Устройство готово"}
+        assert ws.receive_json() == {"type": "connection", "connected": False}
+
+
+def test_a_connection_change_is_pushed_to_clients():
+    client = TestClient(create_app())
+
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()  # the greeting
+        assert ws.receive_json() == {"type": "connection", "connected": True}
+        # The poller pushes every change, so a disconnect and a reconnect
+        # each arrive exactly once — no marks of a broken link in between.
+        client.post("/device/connection", json={"connected": False})
+        assert receive_connection(ws) == {"type": "connection", "connected": False}
+        client.post("/device/connection", json={"connected": True})
+        assert receive_connection(ws) == {"type": "connection", "connected": True}
+
+
+def test_a_failed_mock_holds_the_marks_but_keeps_the_timeline():
+    # The link is broken, not the motor: nothing is delivered while failed, but
+    # the schedule keeps running, so a reconnect continues the same grid.
+    device = MockDevice(params=dict(FULL_PARAMS, period=0.2), apply_delay_s=0)
+
+    device.drain_marks()  # the first mark anchors the phase
+    time.sleep(0.22)
+    before = device.drain_marks()
+    assert len(before) >= 1
+
+    device.set_failed(True)
+    time.sleep(0.25)
+    assert device.drain_marks() == []  # a broken link delivers nothing
+
+    device.set_failed(False)
+    time.sleep(0.12)
+    after = device.drain_marks()
+    assert len(after) >= 1
+
+    # Delivered marks keep sitting on the half-period grid across the outage.
+    for interval in intervals_ms(before + after):
+        assert interval % 100 == pytest.approx(0, abs=15)
