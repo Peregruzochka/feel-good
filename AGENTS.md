@@ -1,6 +1,6 @@
 # Feel Good
 
-Прототипы HTML-дизайна (см. `prototypes/`).
+EMDR-тренажёр: настольное приложение (PySide6 + QtWebEngine) с FastAPI-бэкендом и мок-устройством.
 
 ## Running the app
 
