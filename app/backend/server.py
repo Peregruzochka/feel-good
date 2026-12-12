@@ -11,9 +11,9 @@ from app.resources import static_dir
 StatusState = Literal["sending", "ready", "error"]
 
 READY_ON_CONNECT = "Устройство готово"
-SENDING = "Отправляю настройки на устройство…"
-SENT = "Настройки отправлены на устройство"
-UNAVAILABLE = "Устройство не отвечает. Проверьте, что оно подключено, и отправьте настройки ещё раз."
+SENDING = "Сохраняю параметры…"
+SENT = "Параметры сохранены"
+UNAVAILABLE = "Не сохранено: устройство недоступно"
 
 # Marks come due every half period; polling well under that keeps the fan-out tight.
 MARK_POLL_S = 0.02

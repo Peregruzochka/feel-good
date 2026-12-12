@@ -103,8 +103,8 @@ def test_post_params_pushes_sending_then_ready_over_ws():
         response = client.post("/device/params", json=FULL_PARAMS)
 
         assert response.status_code == 200
-        assert receive_status(ws) == {"type": "status", "state": "sending", "message": "Отправляю настройки на устройство…"}
-        assert receive_status(ws) == {"type": "status", "state": "ready", "message": "Настройки отправлены на устройство"}
+        assert receive_status(ws) == {"type": "status", "state": "sending", "message": "Сохраняю параметры…"}
+        assert receive_status(ws) == {"type": "status", "state": "ready", "message": "Параметры сохранены"}
 
 
 def test_failing_device_pushes_error_over_ws():

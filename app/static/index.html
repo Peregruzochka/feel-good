@@ -389,11 +389,9 @@ button:disabled{cursor:default;}
             </div>
           </section>
 
-          <section class="tile tile--send" aria-label="Отправка настроек" data-od-id="send">
-            <button type="submit" class="send" data-send><span class="spinner" aria-hidden="true"></span><span data-send-label>Отправить настройки</span></button>
-            <p class="caption send-status" role="status" data-status>Текущие параметры будут отправлены на устройство</p>
+          <section class="tile tile--send" aria-label="Статус сохранения" data-od-id="send">
+            <p class="caption send-status" role="status" data-status>Устройство готово</p>
             <p class="caption send-error" role="alert" data-error></p>
-            <button type="button" class="key key--text" data-send data-retry hidden>Повторить</button>
           </section>
         </div>
 
@@ -436,8 +434,7 @@ button:disabled{cursor:default;}
           </div>
         </div>
       </section>
-      <button type="button" class="send send--compact" data-send><span class="spinner" aria-hidden="true"></span><span data-send-label>Отправить настройки</span></button>
-      <p class="visually-hidden" role="status" data-widget-status></p>
+      <p class="visually-hidden" role="status" data-widget-status>Устройство готово</p>
     </section>
   </div>
 
@@ -516,12 +513,9 @@ button:disabled{cursor:default;}
   const thumbSaturation = disc.querySelector('.thumb');
   const presetInputs = all('input[name="preset"]');
   const audioInputs = all('input[name="audio"]');
-  const sendButtons = all('[data-send]');
-  const retryButton = document.querySelector('[data-retry]');
   const statusLines = all('[data-status]');
   const errorLine = document.querySelector('[data-error]');
   const widgetStatus = document.querySelector('[data-widget-status]');
-  const form = document.getElementById('settings');
   const slots = { full: document.getElementById('slot-full'), widget: document.getElementById('slot-widget'), closed: document.getElementById('slot-closed') };
   const fullWindow = slots.full.querySelector('.window');
 
@@ -599,18 +593,9 @@ button:disabled{cursor:default;}
     renderColour();
   }
 
-  // A change after a successful send means there is something to send again.
-  let sent = false;
-  let failed = false;
+  // Settings moved. Saving happens on the control's commit, not here; the only
+  // job left is the immediate redraw when the animation loop is off.
   function changed() {
-    if (sent) {
-      sent = false;
-      setStatus('Текущие параметры будут отправлены на устройство');
-    }
-    if (!failed) {
-      errorLine.textContent = '';
-      retryButton.hidden = true;
-    }
     if (reducedMotion.matches) drawStrips();
   }
 
@@ -628,6 +613,9 @@ button:disabled{cursor:default;}
   }
 
   // ---------- Settings events ----------
+  // `input` keeps the picture live during a drag; the save fires on `change` —
+  // the commit (release after a drag, each keyboard press) — so intermediate
+  // values never reach the device.
   for (const input of boundInputs) {
     input.addEventListener('input', () => {
       const key = input.dataset.bind;
@@ -642,6 +630,7 @@ button:disabled{cursor:default;}
       }
       changed();
     });
+    input.addEventListener('change', save);
   }
 
   for (const button of stepButtons) {
@@ -651,16 +640,19 @@ button:disabled{cursor:default;}
       state[key] = clamp(round1(state[key] + Number(button.dataset.dir) * step), min, max);
       renderScalar(key);
       changed();
+      save();
     });
   }
 
   for (const input of Object.values(colourInputs)) {
     input.addEventListener('input', () => applyHsb(Number(colourInputs.hue.value), Number(colourInputs.sat.value) / 100, Number(colourInputs.bri.value) / 100));
+    input.addEventListener('change', save);
   }
-  for (const input of presetInputs) input.addEventListener('change', () => applyBeam(input.value));
-  for (const input of audioInputs) input.addEventListener('change', () => { state.audio = input.value; changed(); });
+  for (const input of presetInputs) input.addEventListener('change', () => { applyBeam(input.value); save(); });
+  for (const input of audioInputs) input.addEventListener('change', () => { state.audio = input.value; changed(); save(); });
 
   // Pointer on the ring and the disc; keyboard and screen readers use the three range inputs above them.
+  // The pick drags only redraw; the pointer release is the commit and saves.
   function bindPicker(element, pick) {
     const point = (event) => {
       const rect = element.getBoundingClientRect();
@@ -675,39 +667,29 @@ button:disabled{cursor:default;}
     element.addEventListener('pointermove', (event) => {
       if (element.hasPointerCapture(event.pointerId)) pick(...point(event));
     });
+    element.addEventListener('pointerup', save);
+    element.addEventListener('pointercancel', save);
   }
   bindPicker(ring, (x, y) => applyHsb(((Math.atan2(y - 0.5, x - 0.5) * 180) / Math.PI + 360) % 360, Number(colourInputs.sat.value) / 100, Number(colourInputs.bri.value) / 100));
   bindPicker(disc, (x, y) => applyHsb(hue, clamp01(x), 1 - clamp01(y)));
 
-  // ---------- Sending (POST /device/params on the backend) ----------
-  const SENT = 'Настройки отправлены на устройство';
-  const FAILED = 'Устройство не ответило. Проверьте, что оно подключено, и отправьте настройки ещё раз.';
-  let sending = false;
-  let widgetTimer = 0;
+  // ---------- Saving (POST /device/params on the backend; a commit saves the whole state) ----------
+  const SENDING = 'Сохраняю параметры…';
+  const SENT = 'Параметры сохранены';
+  const FAILED = 'Не сохранено: устройство недоступно';
+  let saving = false;
+  let dirty = false;
 
-  const labelOf = (button) => button.querySelector('[data-send-label]');
-  // While sending, the buttons stay focusable and report it: disabling them would drop a keyboard user's focus.
-  function setSending(on) {
-    sending = on;
-    for (const button of sendButtons) {
-      if (on) { button.setAttribute('aria-busy', 'true'); button.setAttribute('aria-disabled', 'true'); }
-      else { button.removeAttribute('aria-busy'); button.removeAttribute('aria-disabled'); }
-    }
-    for (const button of sendButtons) {
-      const label = labelOf(button);
-      if (label) label.textContent = on ? 'Отправляю настройки' : 'Отправить настройки';
-    }
-  }
-
-  async function send() {
-    if (sending) return;
-    clearTimeout(widgetTimer);
-    failed = false;
+  // One request in flight at a time. A commit that lands mid-flight marks the
+  // state dirty, and the just-finished request is followed by exactly one more
+  // carrying the current state — latest wins, no commit is silently dropped
+  // (the old `if (sending) return` guard lost those). A failure leaves the
+  // error in place with no retry button: the next commit saves naturally.
+  async function save() {
+    if (saving) { dirty = true; return; }
+    saving = true;
     errorLine.textContent = '';
-    retryButton.hidden = true;
-    setSending(true);
-    setStatusFallback('Отправляю настройки на устройство…');
-    const widgetButton = slots.widget.querySelector('[data-send]');
+    setStatusFallback(SENDING);
     try {
       const response = await fetch('/device/params', {
         method: 'POST',
@@ -715,9 +697,7 @@ button:disabled{cursor:default;}
         body: JSON.stringify(state),
       });
       if (!response.ok) throw new Error(`backend answered ${response.status}`);
-      sent = true;
-      setSending(false);
-      // The device has just taken the sent period, stretching its own timeline
+      // The device has just taken the saved period, stretching its own timeline
       // around the current position; the anchor mirrors that stretch and the
       // target tempo switches at once, while the drawn phase stays where it is —
       // the catch-up law races the strip to the new tempo with no teleport.
@@ -729,24 +709,18 @@ button:disabled{cursor:default;}
       }
       sync.diffs = [];
       sync.half = state.period * 500;
-      // The status line is driven by WS messages; only the button label is local.
-      labelOf(widgetButton).textContent = 'Отправлено';
+      // The status line is driven by WS messages; this text is only a fallback for a dead socket.
       setStatusFallback(SENT);
-      widgetTimer = setTimeout(() => { if (!sending) labelOf(widgetButton).textContent = 'Отправить настройки'; }, 2500);
     } catch (error) {
-      failed = true;
-      setSending(false);
       errorLine.textContent = FAILED;
-      retryButton.hidden = false;
-      setStatus('');
       setStatusFallback(FAILED);
-      labelOf(widgetButton).textContent = 'Не отправлено, повторить';
-      if (mode === 'full') retryButton.focus();
+    }
+    saving = false;
+    if (dirty) {
+      dirty = false;
+      save();
     }
   }
-
-  form.addEventListener('submit', (event) => { event.preventDefault(); send(); });
-  for (const button of sendButtons) button.addEventListener('click', () => { if (button.type !== 'submit') send(); });
 
   // ---------- Device status and marks (WebSocket; the backend pushes both at any moment) ----------
   let statusSocket = null;
