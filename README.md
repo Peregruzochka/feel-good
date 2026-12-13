@@ -93,8 +93,8 @@ decision. To release, merge `master` into the `release` branch: that merge
 re-runs the tests, builds the app for Windows x64 and Linux x64 (the Linux
 build is produced in a Debian 10 container, so the binary needs
 glibc ≥ 2.28 — Astra Linux 1.7 and anything newer qualify) and publishes a
-GitHub release tagged `v0.1.N`, with auto-generated notes from the merged
-pull requests.
+GitHub release tagged with the next minor version (`v0.2.0`, `v0.3.0`, ...),
+with auto-generated notes from the merged pull requests.
 
 ## License
 
