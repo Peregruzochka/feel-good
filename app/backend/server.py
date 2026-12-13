@@ -11,16 +11,23 @@ from app.resources import static_dir
 StatusState = Literal["sending", "ready", "error"]
 
 READY_ON_CONNECT = "Устройство готово"
-SENDING = "Отправляю настройки на устройство…"
-SENT = "Настройки отправлены на устройство"
-UNAVAILABLE = "Устройство не отвечает. Проверьте, что оно подключено, и отправьте настройки ещё раз."
+SENDING = "Сохраняю параметры…"
+SENT = "Параметры сохранены"
+UNAVAILABLE = "Не сохранено: устройство недоступно"
 
 # Marks come due every half period; polling well under that keeps the fan-out tight.
 MARK_POLL_S = 0.02
+# The connection state changes rarely; a one-second poll is cheap and every change
+# is pushed to clients exactly once, by this poll and by nothing else.
+CONNECTION_POLL_S = 1.0
 
 
 def _status(state: StatusState, message: str) -> dict:
     return {"type": "status", "state": state, "message": message}
+
+
+def _connection(connected: bool) -> dict:
+    return {"type": "connection", "connected": connected}
 
 
 class Broadcaster:
@@ -71,6 +78,20 @@ def create_app(device: Device | None = None) -> FastAPI:
         logger.info("GET /device/state -> {}", state)
         return state
 
+    @app.get("/device/connection")
+    async def read_connection() -> dict:
+        return _connection(device.is_connected())
+
+    @app.post("/device/connection")
+    async def set_connection(message: dict) -> dict:
+        connected = message.get("connected")
+        if not isinstance(connected, bool):
+            raise HTTPException(status_code=422, detail="`connected` must be a boolean")
+        logger.info("POST /device/connection <- {}", connected)
+        device.set_failed(not connected)
+        # The push belongs to the poller alone; this answer is already the new truth.
+        return _connection(connected)
+
     @app.post("/device/params")
     async def apply_params(params: dict) -> dict:
         logger.info("POST /device/params <- {}", params)
@@ -107,15 +128,37 @@ def create_app(device: Device | None = None) -> FastAPI:
 
         mark_pump = asyncio.create_task(pump())
 
+    connection_poll: asyncio.Task | None = None
+
+    def ensure_connection_poll() -> None:
+        """Start watching the device's connection once, on the first client."""
+        nonlocal connection_poll
+        if connection_poll is not None:
+            return
+
+        async def poll() -> None:
+            connected = device.is_connected()
+            while True:
+                await asyncio.sleep(CONNECTION_POLL_S)
+                now_connected = device.is_connected()
+                if now_connected != connected:
+                    connected = now_connected
+                    broadcaster.publish(_connection(connected))
+
+        connection_poll = asyncio.create_task(poll())
+
     @app.websocket("/ws")
     async def ws_status(websocket: WebSocket) -> None:
         await websocket.accept()
         queue = broadcaster.subscribe()
         ensure_mark_pump()
+        ensure_connection_poll()
         logger.info("WS client connected ({} total)", broadcaster.client_count)
         try:
             # A client must learn the actual status even if nothing happens for a while.
             await websocket.send_json(broadcaster.snapshot(_status("ready", READY_ON_CONNECT)))
+            # The connection state rides right behind it: the indicator starts from the truth.
+            await websocket.send_json(_connection(device.is_connected()))
             while True:
                 await websocket.send_json(await queue.get())
         except WebSocketDisconnect:

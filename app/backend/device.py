@@ -36,6 +36,8 @@ class Device(Protocol):
 
     def drain_marks(self) -> list[dict]: ...
 
+    def is_connected(self) -> bool: ...
+
 
 def _half_ms(period_s: float) -> float:
     """One sweep from the left extreme to the right one, in milliseconds."""
@@ -97,6 +99,9 @@ class MockDevice:
     def set_failed(self, failed: bool) -> None:
         self._failed = failed
 
+    def is_connected(self) -> bool:
+        return not self._failed
+
     def _start_swing(self) -> None:
         # The swing opens at the left extreme, so the first mark anchors the phase at once.
         # The tempo is read here, not kept from construction: params may have changed
@@ -125,8 +130,12 @@ class MockDevice:
                     self._anchor_edge = "right" if self._anchor_edge == "left" else "left"
                     self._anchor_ts_ms += self._half_ms
                     due.append(_mark(self._anchor_edge, self._anchor_ts_ms))
-            for mark in due:
-                self._marks.put(mark)
+            # An unreachable link is not a stopped motor: the timeline keeps
+            # advancing (marks stay half a period apart on reconnect), the
+            # broken link just does not deliver them.
+            if not self._failed:
+                for mark in due:
+                    self._marks.put(mark)
 
     def _reswing(self, period: float) -> None:
         """Stretch the timeline to the new period keeping the head where it stands.
