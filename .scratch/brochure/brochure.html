@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Feel Good — евробуклет A4 (черновик)</title>
+<style>
+  @font-face{
+    font-family:"Golos Text";font-style:normal;font-weight:400 600;font-display:swap;
+    src:url(fonts/GolosText-400.woff2) format("woff2");
+  }
+  @font-face{
+    font-family:"JetBrains Mono";font-style:normal;font-weight:700;font-display:swap;
+    src:url(fonts/JetBrainsMono-700.woff2) format("woff2");
+  }
+
+  :root{
+    --ink:#10292C;
+    --ink-2:#4D6568;
+    --ink-3:#7F9294;
+    --paper:#FFFFFF;
+    --tint:#F3F7F6;
+    --tint-2:#E8EDEB;
+    --beam:#F08030;
+    --ok:#34C759;
+    --rule:rgba(16,41,44,.16);
+    --rule-soft:rgba(16,41,44,.10);
+    --font-ui:"Golos Text",-apple-system,"Segoe UI",sans-serif;
+    --font-mono:"JetBrains Mono",ui-monospace,monospace;
+  }
+
+  @page{ size:297mm 210mm; margin:0; }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ background:#DDE3E1; }
+  body{ font-family:var(--font-ui); color:var(--ink); -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+
+  .sheet{
+    width:297mm; height:210mm; margin:6mm auto; background:var(--paper);
+    display:grid; grid-template-columns:99mm 99mm 99mm; grid-template-rows:210mm;
+    position:relative; overflow:hidden;
+  }
+  @media print{
+    html,body{ background:#fff; }
+    .sheet{ margin:0; page-break-after:always; }
+    .sheet:last-child{ page-break-after:auto; }
+  }
+
+  /* ---------- панели ---------- */
+  .panel{
+    width:99mm; height:210mm; padding:10mm 7mm 9mm 8mm; position:relative;
+    display:flex; flex-direction:column; overflow:hidden; background:var(--paper);
+  }
+  .panel + .panel{ border-left:.2mm dashed rgba(16,41,44,.22); } /* линии фальца — только черновик */
+  .draft-mark{
+    position:absolute; top:3.2mm; font-family:var(--font-mono); font-size:5.2pt;
+    letter-spacing:.14em; text-transform:uppercase; color:var(--ink); opacity:.4; white-space:nowrap;
+  }
+  .draft-mark.right{ right:6mm; }
+
+  /* ---------- рельса секции (как в референсе) ---------- */
+  .rail{
+    position:absolute; top:0; bottom:0; left:0; width:9mm;
+    border-right:.3mm solid var(--rule-soft);
+    display:flex; align-items:flex-start; justify-content:center; padding-top:12mm;
+  }
+  .rail span{
+    writing-mode:vertical-rl; transform:rotate(180deg);
+    font-weight:600; font-size:8pt; letter-spacing:.34em; text-transform:uppercase;
+    color:var(--ink); white-space:nowrap;
+  }
+  .rail i{
+    position:absolute; bottom:10mm; left:50%; transform:translateX(-50%);
+    width:2.6mm; height:2.6mm; background:var(--beam); border-radius:.5mm;
+  }
+  .with-rail{ padding-left:14mm; }
+
+  /* ---------- типографика ---------- */
+  h2{ font-size:13pt; font-weight:600; letter-spacing:.02em; margin-bottom:2.6mm; }
+  h2 .no{
+    font-family:var(--font-mono); font-weight:700; font-size:8.5pt; color:var(--beam);
+    vertical-align:.55em; margin-right:1.6mm;
+  }
+  p{ font-size:8.3pt; line-height:1.5; }
+  .lede{ font-size:9.3pt; line-height:1.48; }
+  .cap{ font-family:var(--font-mono); font-weight:700; font-size:6.2pt; letter-spacing:.06em;
+        text-transform:uppercase; color:var(--ink-2); margin-top:1.8mm; }
+  .section-gap{ height:5mm; flex:none; }
+
+  /* ---------- общие блоки ---------- */
+  .box{ border:.35mm solid var(--rule); border-radius:1.6mm; padding:3.2mm 3.4mm; }
+  .box.tint{ background:var(--tint); border-color:transparent; }
+  .box.beamline{ border-left:1.2mm solid var(--beam); }
+
+  .kv{ width:100%; border-collapse:collapse; font-size:7.8pt; }
+  .kv td{ padding:1.7mm 0; border-bottom:.25mm solid var(--rule-soft); vertical-align:top; }
+  .kv td:first-child{ color:var(--ink-2); width:38%; padding-right:3mm; }
+  .kv td:last-child{ font-weight:600; }
+  .kv tr:last-child td{ border-bottom:none; }
+  .kv .tbd{ font-family:var(--font-mono); font-weight:700; color:var(--beam); }
+
+  .steps{ display:flex; flex-direction:column; gap:3mm; }
+  .step{ display:flex; gap:2.6mm; }
+  .step .n{
+    flex:none; width:5.4mm; height:5.4mm; border-radius:1.2mm; background:var(--ink); color:#fff;
+    font-family:var(--font-mono); font-weight:700; font-size:8pt;
+    display:flex; align-items:center; justify-content:center; margin-top:.3mm;
+  }
+  .step b{ display:block; font-size:8.6pt; margin-bottom:.6mm; }
+  .step p{ font-size:7.9pt; line-height:1.45; }
+
+  .chips{ display:flex; flex-wrap:wrap; gap:1.8mm; }
+  .chip{
+    border:.35mm solid var(--rule); border-radius:10mm; padding:1.2mm 3mm;
+    font-size:7.4pt; font-weight:600; white-space:nowrap;
+  }
+  .chip .dot{ display:inline-block; width:1.8mm; height:1.8mm; border-radius:50%;
+              background:var(--beam); margin-right:1.4mm; vertical-align:.1mm; }
+
+  .photo-ph{
+    border:.4mm dashed rgba(16,41,44,.35); border-radius:1.6mm;
+    display:flex; align-items:center; justify-content:center;
+    font-family:var(--font-mono); font-weight:700; font-size:6.2pt; letter-spacing:.08em;
+    text-transform:uppercase; color:var(--ink-3); text-align:center;
+  }
+
+  .doccode{
+    margin-top:auto; padding-top:2.4mm; border-top:.3mm solid var(--rule-soft);
+    font-family:var(--font-mono); font-weight:700; font-size:5.8pt; letter-spacing:.1em;
+    color:var(--ink-2); display:flex; justify-content:space-between;
+  }
+
+  /* ---------- обложка ---------- */
+  .cover .brandrow{ display:flex; align-items:center; gap:2.4mm; margin-bottom:9mm; }
+  .cover .brandrow .mark{ width:5mm; height:5mm; border-radius:1.2mm; background:var(--beam); }
+  .cover .brandrow .name{ font-weight:600; font-size:12.5pt; letter-spacing:.04em; }
+  .cover .brandrow .tag{ font-family:var(--font-mono); font-weight:700; font-size:6.4pt;
+                         letter-spacing:.16em; text-transform:uppercase; color:var(--ink-2); margin-left:auto; }
+  .cover h1{ font-size:21.5pt; font-weight:600; line-height:1.14; letter-spacing:.005em; margin-bottom:4mm; }
+  .cover .lede{ color:var(--ink); margin-bottom:6mm; }
+  .cover .hero{ margin:1mm 0 4.5mm; }
+  .cover .hero svg{ width:100%; height:auto; display:block; }
+  .keypts{ display:flex; flex-direction:column; gap:2.6mm; }
+  .keypt{ display:flex; gap:2.6mm; }
+  .keypt .bar{ flex:none; width:1.4mm; border-radius:.7mm; background:var(--beam); }
+  .keypt b{ font-size:9pt; display:block; margin-bottom:.5mm; }
+  .keypt p{ font-size:7.9pt; line-height:1.42; color:var(--ink); }
+
+  /* ---------- приложение ---------- */
+  .shot{ border:.35mm solid var(--rule); border-radius:2mm; overflow:hidden; }
+  .shot img{ width:100%; display:block; }
+  .feat{ display:flex; flex-direction:column; gap:2.4mm; }
+  .feat .row{ display:flex; gap:2.4mm; }
+  .feat .row .d{ flex:none; width:2.2mm; height:2.2mm; border-radius:50%; background:var(--beam); margin-top:1.5mm; }
+  .feat b{ font-size:8.6pt; }
+  .feat p{ font-size:7.9pt; line-height:1.42; }
+</style>
+</head>
+<body>
+
+<!-- ================= ЛИЦЕВАЯ СТОРОНА ЛИСТА ================= -->
+<div class="sheet">
+  <div class="draft-mark" style="left:7mm">лист · лицевая сторона · полосы 1–3</div>
+
+  <!-- ============ ПОЛОСА 1 · ОБЛОЖКА ============ -->
+  <section class="panel cover">
+    <div class="brandrow">
+      <div class="mark"></div>
+      <div class="name">Feel Good</div>
+      <div class="tag">EMDR · Буклет</div>
+    </div>
+
+    <h1>Установка для EMDR&#8209;терапии</h1>
+    <p class="lede">Три канала билатеральной стимуляции&nbsp;— свет, тактиль и&nbsp;звук&nbsp;— в&nbsp;одном проводном контуре с&nbsp;рабочим местом специалиста.</p>
+
+    <div class="hero">
+      <svg viewBox="0 0 360 382" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Схема установки">
+        <defs>
+          <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#F08030" stop-opacity=".95"/>
+            <stop offset="55%" stop-color="#F08030" stop-opacity=".38"/>
+            <stop offset="100%" stop-color="#F08030" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+
+        <!-- штатив -->
+        <g stroke="#10292C" stroke-width="3" stroke-linecap="round">
+          <line x1="180" y1="86" x2="180" y2="152"/>
+          <line x1="180" y1="152" x2="118" y2="258"/>
+          <line x1="180" y1="152" x2="242" y2="258"/>
+          <line x1="180" y1="152" x2="180" y2="266"/>
+        </g>
+        <circle cx="180" cy="152" r="6.5" fill="#10292C"/>
+        <g fill="#10292C">
+          <circle cx="118" cy="258" r="3"/><circle cx="242" cy="258" r="3"/><circle cx="180" cy="266" r="3"/>
+        </g>
+
+        <!-- планка света -->
+        <rect x="30" y="44" width="300" height="24" rx="12" fill="#fff" stroke="#10292C" stroke-width="3"/>
+        <ellipse cx="118" cy="56" rx="30" ry="10" fill="url(#glow)"/>
+        <g fill="#F08030">
+          <circle cx="92" cy="56" r="2.4"/><circle cx="101" cy="56" r="2.8"/>
+          <circle cx="111" cy="56" r="3.2"/><circle cx="122" cy="56" r="3.2"/>
+          <circle cx="133" cy="56" r="2.8"/><circle cx="142" cy="56" r="2.4"/>
+        </g>
+        <g fill="#10292C" opacity=".14">
+          <circle cx="180" cy="56" r="2"/><circle cx="192" cy="56" r="2"/><circle cx="204" cy="56" r="2"/>
+          <circle cx="216" cy="56" r="2"/><circle cx="228" cy="56" r="2"/><circle cx="240" cy="56" r="2"/>
+          <circle cx="252" cy="56" r="2"/><circle cx="264" cy="56" r="2"/><circle cx="276" cy="56" r="2"/>
+          <circle cx="288" cy="56" r="2"/><circle cx="300" cy="56" r="2"/><circle cx="312" cy="56" r="2"/>
+          <circle cx="60" cy="56" r="2"/><circle cx="72" cy="56" r="2"/><circle cx="84" cy="56" r="2"/>
+        </g>
+        <rect x="172" y="68" width="16" height="10" rx="2" fill="#fff" stroke="#10292C" stroke-width="2.4"/>
+
+        <!-- наушники -->
+        <path d="M36,214 a30,30 0 0 1 60,0" fill="none" stroke="#10292C" stroke-width="3.4" stroke-linecap="round"/>
+        <rect x="30" y="212" width="15" height="26" rx="6" fill="#fff" stroke="#10292C" stroke-width="3"/>
+        <rect x="87" y="212" width="15" height="26" rx="6" fill="#fff" stroke="#10292C" stroke-width="3"/>
+
+        <!-- вибромодули: пара на руки, пара на ноги -->
+        <rect x="242" y="240" width="96" height="14" rx="7" fill="#10292C"/>
+        <ellipse cx="262" cy="228" rx="10" ry="15" fill="#fff" stroke="#10292C" stroke-width="3"/>
+        <ellipse cx="281" cy="228" rx="10" ry="15" fill="#fff" stroke="#10292C" stroke-width="3"/>
+        <ellipse cx="299" cy="231" rx="8" ry="12" fill="#fff" stroke="#10292C" stroke-width="2.6"/>
+        <ellipse cx="315" cy="231" rx="8" ry="12" fill="#fff" stroke="#10292C" stroke-width="2.6"/>
+        <circle cx="262" cy="226" r="2" fill="#F08030"/>
+        <circle cx="281" cy="226" r="2" fill="#F08030"/>
+        <circle cx="299" cy="229" r="1.8" fill="#F08030"/>
+        <circle cx="315" cy="229" r="1.8" fill="#F08030"/>
+        <g stroke="#F08030" stroke-width="1.8" fill="none" stroke-linecap="round" opacity=".85">
+          <path d="M330,218 a8,8 0 0 1 0,14"/>
+          <path d="M336,214 a13,13 0 0 1 0,20"/>
+        </g>
+
+        <!-- блок управления -->
+        <rect x="146" y="286" width="68" height="34" rx="4.5" fill="#fff" stroke="#10292C" stroke-width="3"/>
+        <circle cx="202" cy="296" r="2.6" fill="#F08030"/>
+        <g stroke="#10292C" stroke-width="1.6" opacity=".3">
+          <line x1="156" y1="310" x2="196" y2="310"/>
+          <line x1="156" y1="314" x2="188" y2="314"/>
+        </g>
+
+        <!-- ПК с приложением -->
+        <g>
+          <rect x="34" y="278" width="72" height="46" rx="4" fill="#fff" stroke="#10292C" stroke-width="3"/>
+          <rect x="41" y="285" width="58" height="24" rx="2" fill="#F3F7F6" stroke="#10292C" stroke-width="1.6"/>
+          <line x1="46" y1="321" x2="94" y2="321" stroke="#F08030" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="49" cy="291" r="2" fill="#F08030"/>
+          <g fill="#10292C" opacity=".35">
+            <rect x="56" y="290" width="22" height="2.6" rx="1.3"/>
+            <rect x="56" y="296" width="34" height="2.6" rx="1.3"/>
+            <rect x="56" y="302" width="16" height="2.6" rx="1.3"/>
+          </g>
+        </g>
+
+        <!-- провода -->
+        <g fill="none" stroke="#10292C" stroke-width="2.2" stroke-linecap="round">
+          <path d="M180,286 C176,240 178,200 179,168"/>
+          <path d="M146,296 C120,300 102,272 95,242"/>
+          <path d="M106,300 C118,312 128,304 146,303"/>
+          <path d="M214,303 C238,306 244,272 250,242"/>
+        </g>
+
+        <!-- подписи-выноски -->
+        <g font-family="Golos Text, sans-serif" font-size="10.5" fill="#10292C">
+          <text x="30" y="34" opacity=".85">планка света</text>
+          <text x="222" y="130" opacity=".85">штатив</text>
+          <text x="22" y="200" opacity=".85">наушники</text>
+          <text x="250" y="272" opacity=".85">4 вибромодуля</text>
+          <text x="146" y="336" opacity=".85">блок управления</text>
+          <text x="34" y="342" opacity=".85">ПК с приложением</text>
+        </g>
+        <g stroke="#10292C" stroke-width=".9" opacity=".45">
+          <line x1="60" y1="37" x2="60" y2="42"/>
+          <line x1="238" y1="133" x2="221" y2="146"/>
+          <line x1="36" y1="199" x2="37" y2="210"/>
+          <line x1="334" y1="268" x2="340" y2="257"/>
+          <line x1="186" y1="333" x2="186" y2="323"/>
+          <line x1="70" y1="339" x2="70" y2="326"/>
+        </g>
+      </svg>
+    </div>
+
+    <div class="keypts">
+      <div class="keypt"><div class="bar"></div><div>
+        <b>Вся связь на проводах</b>
+        <p>Ни Wi&#8209;Fi, ни Bluetooth: установка работает в&nbsp;экранированных кабинетах и&nbsp;там, где радио подавлено.</p>
+      </div></div>
+      <div class="keypt"><div class="bar"></div><div>
+        <b>Параметры живут в устройстве</b>
+        <p>Настройки хранятся в&nbsp;памяти блока управления и&nbsp;переживают выключение питания.</p>
+      </div></div>
+      <div class="keypt"><div class="bar"></div><div>
+        <b>Windows · Astra Linux</b>
+        <p>Десктопное приложение работает без интернета и&nbsp;серверов.</p>
+      </div></div>
+    </div>
+
+    <div class="doccode"><span>FG.BRO-A4-2F-RU. #2026-12-19</span><span>DRAFT</span></div>
+  </section>
+
+  <!-- ============ ПОЛОСА 2 · УСТАНОВКА ============ -->
+  <section class="panel with-rail">
+    <div class="rail"><span>Установка</span><i></i></div>
+
+    <h2>Что это</h2>
+    <p class="lede" style="margin-bottom:4mm">Установка для <b>проведения сеансов EMDR</b>: клиент следит за&nbsp;бегущим лучом, держит вибромодули и&nbsp;слышит звук&nbsp;— три канала стимуляции работают синхронно и&nbsp;задаются с&nbsp;одной панели.</p>
+
+    <div class="steps" style="gap:2.6mm">
+      <div class="step"><div class="n" style="background:var(--beam); color:var(--ink)">1</div><div>
+        <b>Свет</b>
+        <p>Планка на&nbsp;штативе: луч пробегает полосу, клиент следит за&nbsp;ним глазами. Хвост луча настраивается&nbsp;— от&nbsp;точки до&nbsp;широкой волны.</p>
+      </div></div>
+      <div class="step"><div class="n" style="background:var(--beam); color:var(--ink)">2</div><div>
+        <b>Тактиль</b>
+        <p>Четыре вибромодуля&nbsp;— два на&nbsp;ладони, два на&nbsp;ступни: пульс чередуется слева-справа синхронно с&nbsp;лучом, интенсивность&nbsp;— по&nbsp;границам, заданным специалистом.</p>
+      </div></div>
+      <div class="step"><div class="n" style="background:var(--beam); color:var(--ink)">3</div><div>
+        <b>Звук</b>
+        <p>Наушники: пресеты «Море», «Ручей», «Песок», «Шум»; громкость плавно ходит между нижней и&nbsp;верхней границей.</p>
+      </div></div>
+    </div>
+
+    <div class="section-gap"></div>
+
+    <h2 style="font-size:11pt">Как это устроено</h2>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><div>
+        <b>Специалист задаёт параметры</b>
+        <p>Период колебаний, хвост луча, границы вибрации и&nbsp;громкости, пресет звука, цвет луча.</p>
+      </div></div>
+      <div class="step"><div class="n">2</div><div>
+        <b>Каждое изменение сохраняется сразу</b>
+        <p>Панель подтверждает: «Параметры сохранены». Никаких кнопок «отправить»&nbsp;— коммит значения и&nbsp;есть сохранение.</p>
+      </div></div>
+      <div class="step"><div class="n">3</div><div>
+        <b>Устройство ведёт сеанс само</b>
+        <p>Блок управления держит темп и&nbsp;каналы автономно; ПК&nbsp;нужен только для изменения параметров.</p>
+      </div></div>
+    </div>
+
+    <div class="section-gap"></div>
+
+    <div class="box tint beamline">
+      <p style="font-size:7.9pt; line-height:1.45"><b>Метки темпа приходят на&nbsp;ПК каждые полпериода</b> — интерфейс показывает реальный ход сеанса, а&nbsp;не&nbsp;его модель. Луч в&nbsp;окне подстраивается под фактические метки устройства.</p>
+    </div>
+
+    <div class="doccode"><span>Полоса 2</span><span>Feel Good</span></div>
+  </section>
+
+  <!-- ============ ПОЛОСА 3 · УСТРОЙСТВО ============ -->
+  <section class="panel with-rail">
+    <div class="rail"><span>Устройство</span><i></i></div>
+
+    <h2>Состав и связи</h2>
+    <svg viewBox="0 0 300 176" xmlns="http://www.w3.org/2000/svg" style="width:100%; height:auto; display:block; margin-bottom:2.2mm" role="img" aria-label="Схема соединений">
+      <g font-family="Golos Text, sans-serif">
+        <!-- провода -->
+        <g fill="none" stroke="#10292C" stroke-width="2" stroke-linecap="round">
+          <path d="M86,88 H124"/>
+          <path d="M210,84 C222,84 226,36 234,32"/>
+          <path d="M210,90 H234"/>
+          <path d="M210,96 C222,96 226,144 232,148"/>
+        </g>
+        <circle cx="86" cy="88" r="2.2" fill="#10292C"/>
+        <circle cx="124" cy="88" r="2.2" fill="#10292C"/>
+        <circle cx="210" cy="84" r="2.2" fill="#10292C"/>
+        <circle cx="210" cy="90" r="2.2" fill="#10292C"/>
+        <circle cx="210" cy="96" r="2.2" fill="#10292C"/>
+
+        <!-- ПК -->
+        <rect x="16" y="64" width="70" height="48" rx="4" fill="#fff" stroke="#10292C" stroke-width="2.4"/>
+        <text x="30" y="84" font-size="12" font-weight="600" fill="#10292C">ПК</text>
+        <text x="30" y="100" font-size="9" fill="#4D6568">приложение</text>
+
+        <!-- блок управления -->
+        <rect x="124" y="62" width="86" height="52" rx="4" fill="#fff" stroke="#10292C" stroke-width="2.4"/>
+        <text x="134" y="80" font-size="10" font-weight="600" fill="#10292C">блок</text>
+        <text x="134" y="92" font-size="10" font-weight="600" fill="#10292C">управления</text>
+        <text x="134" y="106" font-size="8.5" fill="#F08030" font-family="JetBrains Mono, monospace" font-weight="700">100×50×30</text>
+        <circle cx="201" cy="72" r="2.4" fill="#F08030"/>
+
+        <!-- устройства -->
+        <rect x="234" y="16" width="60" height="32" rx="4" fill="#fff" stroke="#10292C" stroke-width="2.4"/>
+        <text x="240" y="30" font-size="9.5" font-weight="600" fill="#10292C">планка</text>
+        <text x="240" y="42" font-size="8" fill="#4D6568">144 LED</text>
+
+        <rect x="234" y="74" width="60" height="32" rx="4" fill="#fff" stroke="#10292C" stroke-width="2.4"/>
+        <text x="240" y="88" font-size="9.5" font-weight="600" fill="#10292C">наушники</text>
+        <text x="240" y="100" font-size="8" fill="#4D6568">пресеты</text>
+
+        <rect x="232" y="132" width="62" height="34" rx="4" fill="#fff" stroke="#10292C" stroke-width="2.4"/>
+        <text x="236" y="146" font-size="8.5" font-weight="600" fill="#10292C">вибромодули</text>
+        <text x="238" y="158" font-size="8" fill="#4D6568">4 шт + база</text>
+
+        <text x="16" y="42" font-size="9.5" fill="#4D6568">USB · 115200</text>
+        <text x="168" y="126" font-size="9.5" fill="#4D6568">провода</text>
+      </g>
+    </svg>
+    <p class="cap" style="margin-top:0; margin-bottom:4.5mm">Все соединения — провода. С&nbsp;ПК блок связывает один кабель USB.</p>
+
+    <div class="steps" style="gap:2.8mm">
+      <div class="step"><div class="n" style="background:var(--beam); color:var(--ink)">1</div><div>
+        <b>Планка света на штативе</b>
+        <p>144 светодиода, бегущий луч с&nbsp;настраиваемым хвостом.</p>
+      </div></div>
+      <div class="step"><div class="n" style="background:var(--beam); color:var(--ink)">2</div><div>
+        <b>Наушники</b>
+        <p>Проводные, звуковые пресеты из&nbsp;панели приложения.</p>
+      </div></div>
+      <div class="step"><div class="n" style="background:var(--beam); color:var(--ink)">3</div><div>
+        <b>Вибромодули, четыре</b>
+        <p>Пара на&nbsp;руки и&nbsp;пара на&nbsp;ноги, на&nbsp;зарядной базе; интенсивность задаётся границами.</p>
+      </div></div>
+      <div class="step"><div class="n" style="background:var(--beam); color:var(--ink)">4</div><div>
+        <b>Блок управления 100×50×30 мм</b>
+        <p>Ведёт все каналы, хранит параметры в&nbsp;памяти, переживает выключение питания.</p>
+      </div></div>
+    </div>
+
+    <div class="section-gap"></div>
+
+    <div class="photo-ph" style="height:34mm">фото: компоненты установки —<br> сюда</div>
+
+    <div class="doccode"><span>Полоса 3</span><span>Feel Good</span></div>
+  </section>
+</div>
+
+<!-- ================= ОБОРОТНАЯ СТОРОНА ЛИСТА ================= -->
+<div class="sheet">
+  <div class="draft-mark" style="left:7mm">лист · оборотная сторона · полосы 4–6</div>
+
+  <!-- ============ ПОЛОСА 4 · ПРИЛОЖЕНИЕ ============ -->
+  <section class="panel with-rail">
+    <div class="rail"><span>Приложение</span><i></i></div>
+
+    <h2>Рабочее место специалиста</h2>
+    <div class="shot">
+      <img src="img/app-ui-top.png" alt="Панель параметров приложения Feel Good">
+    </div>
+    <div class="shot" style="margin-top:1.5mm">
+      <img src="img/app-ui-strip.png" alt="Полоса луча в окне приложения">
+    </div>
+    <p class="cap" style="margin:1.8mm 0 4mm">Панель параметров и&nbsp;живой ход луча; зелёный индикатор бьётся в&nbsp;темп устройства.</p>
+
+    <div class="feat">
+      <div class="row"><div class="d"></div><div>
+        <b>Автосохранение</b>
+        <p>Каждое изменение применяется на&nbsp;устройстве сразу&nbsp;— статусы «Параметры сохранены» и&nbsp;«Не&nbsp;сохранено» видны в&nbsp;одноимённой строке.</p>
+      </div></div>
+      <div class="row"><div class="d"></div><div>
+        <b>Честный ход сеанса</b>
+        <p>Луч в&nbsp;окне повторяет фактическое движение луча устройства, а&nbsp;не&nbsp;расчётную траекторию.</p>
+      </div></div>
+      <div class="row"><div class="d"></div><div>
+        <b>Индикатор подключения</b>
+        <p>Зелёный&nbsp;— устройство на&nbsp;связи, его биение совпадает с&nbsp;темпом луча; красный&nbsp;— связь потеряна, сохранение приостановлено.</p>
+      </div></div>
+      <div class="row"><div class="d"></div><div>
+        <b>Точная настройка</b>
+        <p>Период 0,1–20,0&nbsp;с, хвост луча, раздельные границы вибрации и&nbsp;громкости, пресеты звука, цвет луча RGB.</p>
+      </div></div>
+    </div>
+
+    <div class="section-gap"></div>
+
+    <div class="chips">
+      <span class="chip"><span class="dot"></span>Windows</span>
+      <span class="chip"><span class="dot"></span>Astra Linux</span>
+      <span class="chip"><span class="dot"></span>Без интернета</span>
+    </div>
+
+    <div class="doccode"><span>Полоса 4</span><span>Feel Good</span></div>
+  </section>
+
+  <!-- ============ ПОЛОСА 5 · СЕАНС ============ -->
+  <section class="panel with-rail">
+    <div class="rail"><span>Сеанс</span><i></i></div>
+
+    <h2>Сценарий сеанса</h2>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><div>
+        <b>Размещение</b>
+        <p>Планка на&nbsp;штативе&nbsp;— перед клиентом; вибромодули&nbsp;— на&nbsp;ладони и&nbsp;ступни, наушники&nbsp;— на&nbsp;клиента.</p>
+      </div></div>
+      <div class="step"><div class="n">2</div><div>
+        <b>Настройка</b>
+        <p>Специалист задаёт период, границы вибрации и&nbsp;громкости, пресет звука и&nbsp;цвет луча&nbsp;— значения сохраняются автоматически.</p>
+      </div></div>
+      <div class="step"><div class="n">3</div><div>
+        <b>Сеанс</b>
+        <p>Клиент следит за&nbsp;лучом; тактиль и&nbsp;звук чередуются синхронно с&nbsp;ним. Специалист видит статус подключения и&nbsp;реальный темп.</p>
+      </div></div>
+      <div class="step"><div class="n">4</div><div>
+        <b>Следующая встреча</b>
+        <p>Параметры остались в&nbsp;устройстве&nbsp;— сеанс начинается с&nbsp;теми&nbsp;же настройками.</p>
+      </div></div>
+    </div>
+
+    <div class="section-gap"></div>
+
+    <div class="box beamline" style="margin-bottom:2.6mm">
+      <p style="font-size:8.1pt; line-height:1.45"><b>Экранированный кабинет&nbsp;— не&nbsp;помеха.</b> Ни&nbsp;Wi&#8209;Fi, ни&nbsp;Bluetooth, ни&nbsp;сотовой связи: вся связь установки идёт по&nbsp;проводам, поэтому сеанс не&nbsp;зависит от&nbsp;радиоэлектронной обстановки в&nbsp;здании.</p>
+    </div>
+
+    <div class="box tint">
+      <p style="font-size:7.9pt; line-height:1.45"><b>Кому подходит.</b> Кабинет психолога, клиника, центр психологической помощи: установка не&nbsp;требует сети, серверов и&nbsp;регистрации в&nbsp;интернете&nbsp;— только рабочий стол под приложение.</p>
+    </div>
+
+    <h2 style="font-size:11pt; margin-top:4mm">Термины панели</h2>
+    <table class="kv" style="font-size:7.4pt">
+      <tr><td style="padding:1.2mm 0">Период</td><td style="padding:1.2mm 0">время одного хода луча слева-направо и&nbsp;обратно</td></tr>
+      <tr><td style="padding:1.2mm 0">Хвост луча</td><td style="padding:1.2mm 0">длина затухающего следа за&nbsp;лучом на&nbsp;полосе</td></tr>
+      <tr><td style="padding:1.2mm 0">Границы</td><td style="padding:1.2mm 0">нижняя и&nbsp;верхняя точки хода вибрации или громкости</td></tr>
+      <tr><td style="padding:1.2mm 0">Метка</td><td style="padding:1.2mm 0">момент смены направления луча у&nbsp;края полосы</td></tr>
+    </table>
+
+    <div class="doccode"><span>Полоса 5</span><span>Feel Good</span></div>
+  </section>
+
+  <!-- ============ ПОЛОСА 6 · ХАРАКТЕРИСТИКИ ============ -->
+  <section class="panel with-rail">
+    <div class="rail"><span>Характеристики</span><i></i></div>
+
+    <h2>Технические характеристики</h2>
+    <table class="kv">
+      <tr><td>Каналы стимуляции</td><td>свет · тактиль · звук</td></tr>
+      <tr><td>Вибромодули</td><td>4: два на&nbsp;руки, два на&nbsp;ноги</td></tr>
+      <tr><td>Полоса света</td><td>144 светодиода; хвост 1–144</td></tr>
+      <tr><td>Период колебаний</td><td>0,1–20,0&nbsp;с, шаг 0,1&nbsp;с</td></tr>
+      <tr><td>Вибрация</td><td>0–100&nbsp;%, раздельные границы</td></tr>
+      <tr><td>Громкость</td><td>0–100&nbsp;%, раздельные границы</td></tr>
+      <tr><td>Звуковые пресеты</td><td>Море · Ручей · Песок · Шум</td></tr>
+      <tr><td>Цвет луча</td><td>RGB, 24 бита</td></tr>
+      <tr><td>Связь с ПК</td><td>1&nbsp;×&nbsp;USB (UART 115200 8N1)</td></tr>
+      <tr><td>Протокол</td><td>Modbus RTU + JSON-события</td></tr>
+      <tr><td>Блок управления</td><td>100 × 50 × 30 мм</td></tr>
+      <tr><td>Питание</td><td><span class="tbd">уточняется</span></td></tr>
+      <tr><td>ПО специалиста</td><td>Windows · Astra Linux</td></tr>
+    </table>
+
+    <div class="section-gap"></div>
+
+    <h2 style="font-size:11pt">Рабочее место</h2>
+    <table class="kv" style="font-size:7.6pt">
+      <tr><td>ОС</td><td>Windows 10+ · Astra Linux 1.7+</td></tr>
+      <tr><td>Сеть</td><td>не требуется</td></tr>
+      <tr><td>Подключение</td><td>один свободный порт USB</td></tr>
+    </table>
+
+    <div class="section-gap"></div>
+
+    <div class="photo-ph" style="height:30mm">фото: установка в кабинете —<br> сюда</div>
+
+    <div class="section-gap"></div>
+
+    <div class="box" style="border-style:dashed; border-color:rgba(16,41,44,.35); flex:none">
+      <p style="font-family:var(--font-mono); font-weight:700; font-size:6.4pt; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-3)">контакты / QR-код — сюда</p>
+    </div>
+
+    <div class="doccode"><span>Полоса 6 · FG.BRO-A4-2F-RU. #2026-12-19</span><span>DRAFT</span></div>
+  </section>
+</div>
+
+</body>
+</html>
