@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none">
+  <title>Билатеральный ритм: стимул ходит слева направо и обратно</title>
+  <g stroke="#10292C" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="10" cy="24" r="4" fill="#10292C" stroke="none"/>
+    <circle cx="38" cy="24" r="4" fill="#10292C" stroke="none"/>
+    <path d="M12.5,16 C17,8.5 31,8.5 35.5,16" stroke="#10292C"/>
+    <path d="M35.5,16 L31.2,13.6 M35.5,16 L35.4,11.1" stroke="#10292C"/>
+    <path d="M35.5,32 C31,39.5 17,39.5 12.5,32"/>
+    <path d="M12.5,32 L16.8,34.4 M12.5,32 L12.6,37"/>
+  </g>
+</svg>

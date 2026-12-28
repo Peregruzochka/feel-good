@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none">
+  <title>Пересказывать травму вслух не нужно — вместо слов ритм</title>
+  <g stroke="#10292C" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="6" y="7" width="36" height="25" rx="6"/>
+    <path d="M16,31.8 L14,42 L25,31.8 Z" fill="#10292C" stroke="none"/>
+    <path d="M14,17 H29.5 M29.5,17 L26.3,14.7 M29.5,17 L26.3,19.3" stroke="#F08030"/>
+    <path d="M34,25 H18.5 M18.5,25 L21.7,22.7 M18.5,25 L21.7,27.3"/>
+  </g>
+</svg>

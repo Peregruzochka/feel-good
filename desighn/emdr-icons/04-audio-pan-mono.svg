@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none">
+  <title>Звук: шум плавно переходит от левого уха к правому</title>
+  <g stroke="#10292C" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10,32 V22 A14,14 0 0 1 38,22 V32"/>
+    <rect x="6.5" y="28" width="8" height="13" rx="4" fill="#10292C" stroke="none"/>
+    <rect x="33.5" y="28" width="8" height="13" rx="4" fill="#10292C" stroke="none"/>
+    <circle cx="24" cy="43" r="2.1" fill="#10292C" stroke="none"/>
+    <path d="M21.5,43 H16.5 M16.5,43 L19.3,41 M16.5,43 L19.3,45"/>
+    <path d="M26.5,43 H31.5 M31.5,43 L28.7,41 M31.5,43 L28.7,45"/>
+  </g>
+</svg>
