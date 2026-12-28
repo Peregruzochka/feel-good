@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none">
+  <title>Свет: клиент следит глазами за бегущим лучом</title>
+  <g stroke="#10292C" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="8" y="8" width="32" height="7" rx="3.5"/>
+    <circle cx="27" cy="11.5" r="2.1" fill="#F08030" stroke="none"/>
+    <path d="M10,32 Q24,20 38,32 Q24,44 10,32 Z"/>
+    <circle cx="24" cy="32" r="4.4" fill="#10292C" stroke="none"/>
+  </g>
+</svg>

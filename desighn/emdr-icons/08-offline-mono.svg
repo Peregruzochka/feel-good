@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none">
+  <title>Работает без интернета: данные не выходят из кабинета</title>
+  <g stroke="#10292C" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32,21 h-1.9 A12,12 0 1 0 18.5,36 h13.5 a7.5,7.5 0 0 0 0,-15 z"/>
+    <path d="M11,41 L37,13" stroke="#10292C"/>
+  </g>
+</svg>
